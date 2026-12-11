@@ -631,6 +631,14 @@ def edit_svg(plan, recorder, root):
             token=target.get("id") or f"text:{edit['expect_text']}"
         else:
             raise ValueError("An exact original label or existing element id is required")
+        if "replace_fragment" in edit:
+            if "text" in edit or target.tag.split("}")[-1] not in {"text", "tspan", "title", "desc"}:
+                raise ValueError("A fragment edit requires one real text node and one text operation")
+            if edit.get("expect_text") != "".join(target.itertext()):
+                raise ValueError("A fragment edit requires the exact original complete label")
+            from svg_label_edit import fragment_edit
+            before, after, fragments=fragment_edit(target, edit["replace_fragment"])
+            changes.append({"id":token,"field":"text","before":before,"after":after,"text_slots_changed":fragments})
         if "text" in edit:
             if target.tag.split("}")[-1] not in {"text", "tspan", "title", "desc"}:
                 raise ValueError("Text edit must target a text/tspan/title/desc id")

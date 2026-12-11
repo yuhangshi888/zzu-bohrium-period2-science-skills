@@ -54,3 +54,7 @@ description: Construct a source-evidenced editable biological pathway and distin
 ## 避免交叉并保留图的原意
 
 自动排版只在同一区室、同一列内交换相邻节点。连接方向、关系含义、原始来源、分区、列和端口都不改变。若材料对顺序有明确规定，用 preserve_order:true 保持全部顺序，也可在个别节点加 lock_order:true。figure-map.json 记录调整前后可能交叉的端点对。最终请打开实际 SVG 或 PDF 核对交叉与标注。
+
+## 在原始 SVG 中更正带样式的标签
+
+若输入已经包含真实 SVG，先判断是否只需要改一个标签。用 `edit_source` 指定该文件，用 `id` 和完整 `expect_text` 核对目标。只替换其中一段时，`replace_fragment` 指定旧字符 `old` 与新字符 `new`。同一标签中出现多个相同片段时，必须给出正确的 `occurrence`。不动已有节点、连线、标记、区室和文字样式。渲染后检查实际标签位置和字形。逐字坐标有固定约束或文字含其他 SVG 元素时，请指明能独立安全编辑的文字对象。参见 `examples/STYLED-LABEL.md`。

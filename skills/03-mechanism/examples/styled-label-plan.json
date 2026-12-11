@@ -1,0 +1,11 @@
+{
+  "edit_source": "styled-source.svg",
+  "edits": [
+    {
+      "id": "reporter-label",
+      "expect_text": "Reporter R 9.3 a.u.",
+      "replace_fragment": {"old": "9.3", "new": "9.75"},
+      "refs": [{"path": "label-correction.txt", "locator": "line 2"}]
+    }
+  ]
+}
