@@ -10,3 +10,7 @@ Skill 入口为 SKILL.md。使用 Python 3.9+，读取平台题面和实际材�
     python3 scripts/slides.py edit examples/plan.json --input-root examples/input --out example-result
 
 预期结果目录含 result.json、与题目相应的可编辑文件、来源索引和预览。失败诊断见 result.json 的 uncertainties 或脚本日志。示例只展示接口和验证方式。平台成绩取决于组织方实际跑例。
+
+## 更正已有图表的一个数据点
+
+`chart_point` 适用于真实 PPTX 的内嵌分类图表，并保留其可编辑性。用已知的系列名、类别文字和旧值锁定对象，再将新值绑定到正式来源的指定单元格。保留原图表布局、样式及其他工作表单元格。复跑自编材料见 `examples/CHART-POINT.md`。

@@ -453,6 +453,16 @@ def compile_plan(plan,root,route):
         bind_slide_values(plan,root)
     if TOPIC in {"07","09"} and route in {"edit","adapt"}:
         edit_locator(plan,root)
+    if TOPIC=="07" and route in {"edit","adapt"}:
+        cache={}
+        for action in plan.get("edits",[]):
+            if action.get("op")=="chart_point" and "source_cell" in action:
+                source=action.pop("source_cell")
+                value,ref=linked_row(source,root,cache)
+                ref={**ref,"locator":f"{ref['locator']} · column {source['value']}"}
+                exact_value(action.get("new"),value)
+                action["new"]=str(real(value))
+                action["refs"]=combine_refs(action.get("refs"),ref)
     if TOPIC in {"07","09"} and route=="adapt":
         prepare_migration(plan,root)
     return allocate_rehearsal(plan) if TOPIC=="08" and route=="build" else None

@@ -507,6 +507,9 @@ def update_content(pres, plan, root, recorder):
                     shape.crop_top=shape.crop_bottom=max(0.0,(1-h/(ph*fill))/2)
                 shape._pic.blipFill.blip.embed=rid
                 after=picture.image.sha1
+            elif mode=="chart_point":
+                from chart_point import change_chart_point
+                before,after=change_chart_point(shape,action)
             elif mode=="chart_data":
                 if not shape.has_chart:
                     raise ValueError("Selected graphic frame is not an editable chart")
