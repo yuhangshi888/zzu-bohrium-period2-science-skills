@@ -1,1 +1,5 @@
-# The core SVG generator uses the Python standard library.
+# Core SVG can run without Python graphics dependencies.
+# Required for original PDF panel crops.
+Pillow>=9.2
+# PDF raster fallback when Poppler is unavailable.
+pypdfium2>=4

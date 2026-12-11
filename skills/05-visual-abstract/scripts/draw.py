@@ -5,14 +5,16 @@ import argparse
 import base64
 from collections import Counter, defaultdict
 import json
+import math
 from pathlib import Path
 import re
 import sys
+from tempfile import TemporaryDirectory
 import xml.etree.ElementTree as ET
 
 from common import (INPUT_ROOT, OUTPUT_ROOT, Evidence, confined, digest, final_result, label_units,
                     numeric, read_json, save_json, sequence, wrap)
-from exports import vector_export
+from exports import crop_panel, vector_export
 
 SVG = "http://www.w3.org/2000/svg"
 INK = "http://www.inkscape.org/namespaces/inkscape"
@@ -332,15 +334,25 @@ def graph(plan, mode, recorder):
     return svg, record
 
 
-def asset_image(parent, path, x, y, width, height):
+def asset_image(parent, path, x, y, width, height, identifier=None):
     if path.stat().st_size > 16_000_000:
         raise ValueError("Embed a cropped preview of the source figure at a useful resolution")
     mime = {".png":"image/png", ".jpg":"image/jpeg", ".jpeg":"image/jpeg"}.get(path.suffix.lower())
     if not mime:
         raise ValueError("Original source image must be PNG or JPEG")
-    node = element(parent, "image", x=x, y=y, width=width, height=height,
+    node = element(parent, "image", id=identifier, x=x, y=y, width=width, height=height,
                    preserveAspectRatio="xMidYMid meet")
     node.set(f"{{{XLINK}}}href", f"data:{mime};base64,"+base64.b64encode(path.read_bytes()).decode("ascii"))
+
+
+def comparison_height(data, width):
+    title_lines=len(wrap(data["label"],width/12)) if data.get("label") else 0
+    rows=[]
+    for item in data["values"]:
+        display=f'{item.get("display",item["value"])} {data["unit"]}'
+        count=max(len(wrap(item["label"],width*.55/12)),len(wrap(display,width*.38/12)))
+        rows.append((20+15*count,display))
+    return 15*title_lines+10+sum(height for height,_ in rows),title_lines,rows
 
 
 def comparison_bars(parent, panel_id, data, x, y, width, recorder):
@@ -350,51 +362,138 @@ def comparison_bars(parent, panel_id, data, x, y, width, recorder):
     values = [numeric(item["value"],"comparison value") for item in bars]
     if min(values)<0 or max(values)<=0:
         raise ValueError("Mini comparison bars require a meaningful common zero and positive span")
-    if data.get("label"):
-        words(parent,data["label"],x,y+7,size=12,weight=700,max_width=width)
-    for index,(item,value) in enumerate(zip(bars,values)):
+    total,title_lines,geometry=comparison_height(data,width)
+    if title_lines:
+        words(parent,data["label"],x,y+8,size=12,weight=700,max_width=width)
+    line=y+15*title_lines+9
+    for index,(item,value,(row_height,display)) in enumerate(zip(bars,values,geometry)):
         key=f"{panel_id}-comparison-{index+1}"
         recorder.add(key,item.get("refs"),required=True)
-        line=y+30+index*31
         group=element(parent,"g",id=key,data_value=item["value"],data_unit=data["unit"])
         words(group,item["label"],x,line,size=12,max_width=width*.55)
-        display=str(item.get("display",item["value"]))+" "+str(data["unit"])
         words(group,display,x+width,line,size=12,weight=700,anchor="end",max_width=width*.38)
-        element(group,"rect",x=x,y=line+5,width=width,height=5,rx=2.5,fill="#D7E6EA")
+        bar_y=line+row_height-22
+        element(group,"rect",x=x,y=bar_y,width=width,height=5,rx=2.5,fill="#D7E6EA")
         if value>0:
-            element(group,"rect",x=x,y=line+5,width=round(width*value/max(values),3),
+            element(group,"rect",x=x,y=bar_y,width=round(width*value/max(values),3),
                     height=5,rx=2.5,fill=TEAL if index==0 else SLATE)
-    return 44+len(bars)*31
+        line+=row_height
+    return total
 
 
-def abstract_figure(plan, recorder, root):
-    panels = plan["panels"]
-    if not 2 <= len(panels) <= 5:
-        raise ValueError("Choose 2–5 source-supported panels for one-page reading")
-    card_w = 309
-    gap = 38
-    width = len(panels)*(card_w+gap)+52-gap
-    height = 363
-    title_lines = len(wrap(plan["title"], (width-82)/32))
-    content_y = 88+max(0,title_lines-1)*40
+def step_layout(panel, width):
+    steps=sequence(panel.get("steps"))
+    if len(steps)>5:
+        raise ValueError("Use at most five source-supported steps in one panel")
+    return [(step, 20+15*len(wrap(step["label"],(width-88)/13))) for step in steps]
+
+
+def abstract_dimensions(plan, body, card_width, gap, row_gap):
+    def estimate(columns):
+        width=columns*(card_width+gap)+52-gap
+        top=88+max(0,len(wrap(plan["title"],(width-56)/32))-1)*41
+        rows=[max(body[i:i+columns]) for i in range(0,len(body),columns)]
+        footer=0
+        if plan.get("takeaway"):
+            footer=40+20*len(wrap(plan["takeaway"]["text"],(width-88)/17))
+        height=top+sum(rows)+row_gap*(len(rows)-1)+footer+25
+        return width,height,top,rows
+
+    physical={axis:numeric(plan[axis+"_mm"],axis+"_mm") for axis in ("width","height")
+              if axis+"_mm" in plan}
+    if any(value<=0 for value in physical.values()):
+        raise ValueError("Physical figure dimensions must be positive")
+    if "columns" in plan:
+        columns=plan["columns"]
+        if type(columns) is not int or not 1<=columns<=len(body):
+            raise ValueError("columns must be between 1 and the panel count")
+    elif len(physical)==2:
+        target=physical["width"]/physical["height"]
+        def preference(count):
+            w,h,*_=estimate(count)
+            empty_slots=(-len(body))%count
+            return abs(math.log(w/h/target))+.85*empty_slots/count
+        columns=min(range(1,len(body)+1),key=preference)
+    else:
+        columns=len(body)
+    width,height,top,rows=estimate(columns)
+    outer_width,outer_height=width,height
+    if len(physical)==2:
+        target=physical["width"]/physical["height"]
+        outer_width=max(width,math.ceil(height*target))
+        outer_height=max(height,math.ceil(width/target))
+    elif "width" in physical:
+        physical["height"]=physical["width"]*height/width
+    elif "height" in physical:
+        physical["width"]=physical["height"]*width/height
+    return columns,(width,height),(outer_width,outer_height),top,rows,physical
+
+
+def abstract_boxes(panels, card_w):
     layouts = []
-    for index, panel in enumerate(panels):
+    body=[]
+    for panel in panels:
         lines = len(wrap(panel["title"], (card_w-42)/22))
         evidence_lines = len(wrap(panel["claim"], (card_w-42)/17))
         statements = list(sequence(panel.get("statements")))
         detail = sum(len(wrap(str(item["text"]), (card_w-55)/15))*19+14 for item in statements)
-        metric_space = 75 if panel.get("metric") else 0
-        image_space = 172 if panel.get("source_image") else 0
-        chart_space = 44+31*len(panel["comparison"]["values"]) if panel.get("comparison") else 0
-        used = 74+lines*28+evidence_lines*22+detail+metric_space+image_space+chart_space
-        height = max(height, content_y+used+43)
-        layouts.append((lines, evidence_lines, statements))
-    svg = canvas(plan["title"], width, height, plan)
+        metric=panel.get("metric")
+        metric_lines=len(wrap(metric["display"],(card_w-42)/30)) if metric else 0
+        metric_space=(24+36*metric_lines+17*len(wrap(metric["context"],(card_w-42)/13))) if metric else 0
+        image=panel.get("source_image")
+        caption_lines=len(wrap(image["caption"],(card_w-42)/12)) if image and image.get("caption") else 0
+        image_space=170+15*caption_lines if image else 0
+        chart_space=comparison_height(panel["comparison"],card_w-42)[0] if panel.get("comparison") else 0
+        steps=step_layout(panel,card_w)
+        role=panel.get("role_label",panel.get("role",""))
+        role_extra=max(0,len(wrap(role.upper(),(card_w-70)/13))-1)*17 if role else 0
+        used=98+role_extra+lines*28+evidence_lines*22+detail+metric_space+image_space+chart_space+sum(n for _,n in steps)
+        body.append(max(205,used))
+        layouts.append((statements,metric_lines,metric_space,image_space,steps,role,role_extra))
+    return body,layouts
+
+
+def abstract_figure(plan, recorder, root):
+    panels=plan["panels"]
+    if not 2<=len(panels)<=5:
+        raise ValueError("Choose 2–5 source-supported panels for one-page reading")
+    gap,row_gap=38,46
+    if "width_mm" in plan and "height_mm" in plan:
+        counts=[plan["columns"]] if "columns" in plan else range(1,len(panels)+1)
+        candidates=[]
+        for card in (320,360,400,450,500,560):
+            areas,details=abstract_boxes(panels,card)
+            for count in counts:
+                chosen=abstract_dimensions({**plan,"columns":count},areas,card,gap,row_gap)
+                _,(iw,ih),(aw,ah),_,_,sizes=chosen
+                scale=min(sizes["width"]/aw,sizes["height"]/ah)
+                waste=1-(iw*ih)/(aw*ah)
+                vacancies=((-len(panels))%count)/count
+                fitness=math.log(scale)-.28*vacancies-.25*waste-.06*abs(math.log(card/320))
+                candidates.append((fitness,card,areas,details,chosen))
+        _,card_w,body,layouts,dimensions=max(candidates,key=lambda row:row[0])
+    else:
+        card_w=320
+        body,layouts=abstract_boxes(panels,card_w)
+        dimensions=abstract_dimensions(plan,body,card_w,gap,row_gap)
+    columns,(inner_w,inner_h),(width,height),top,row_heights,physical=dimensions
+    offset_x=(width-inner_w)/2
+    offset_y=(height-inner_h)/2
+    canvas_plan={**plan,**{k+"_mm":v for k,v in physical.items()}}
+    svg = canvas(plan["title"], width, height, canvas_plan)
     content = layer(svg, "panels", "Reading-order panels")
     links = layer(svg, "links", "Source-supported panel links")
     title = layer(svg, "title-and-scope", "Title and scope")
-    words(title, plan["title"], 28, 51, size=32, weight=700, max_width=width-75)
+    words(title, plan["title"], offset_x+28, offset_y+51, size=32, weight=700, max_width=inner_w-56)
     panel_ids = set()
+    records=[]
+    positions=[]
+    for index in range(len(panels)):
+        row,col=divmod(index,columns)
+        full_height=row_heights[row]
+        short=panels[index].get("role") in {"question","boundary","conclusion"} and body[index]<.7*full_height
+        positions.append((offset_x+26+col*(card_w+gap),offset_y+top+sum(row_heights[:row])+row*row_gap,
+                          body[index] if short else full_height))
     for index,(panel, layout) in enumerate(zip(panels, layouts)):
         token = str(panel.get("id", f"p{index+1}"))
         if token in panel_ids or not ID.fullmatch(token):
@@ -402,42 +501,64 @@ def abstract_figure(plan, recorder, root):
         panel_ids.add(token)
         panel_id = f"panel-{token}"
         recorder.add(panel_id, panel.get("refs"), required=True)
-        x = 26+index*(card_w+gap)
-        y = content_y
-        _, _, statements = layout
+        x,y,card_h=positions[index]
+        statements,metric_lines,metric_space,image_space,steps,role,role_extra=layout
         foreground = STROKE[index%len(STROKE)]
         current = element(content, "g", id=panel_id, data_role=panel.get("role", "evidence"))
-        element(current, "rect", x=x, y=y, width=card_w, height=height-content_y-31, rx=17,
+        element(current, "rect", x=x, y=y, width=card_w, height=card_h, rx=13,
                 fill=FILL[index%len(FILL)], stroke="#CCDAE5", stroke_width=1.2)
-        if panel.get("role_label") or panel.get("role"):
-            words(current, panel.get("role_label", panel.get("role", "")).upper(), x+20, y+30,
-                  size=13, color=foreground, weight=700, max_width=card_w-42)
-        cursor = y+59
+        words(current, f"{index+1:02}", x+card_w-20,y+30,size=13,color=foreground,anchor="end",weight=700)
+        if role:
+            words(current, role.upper(), x+20, y+30, size=13, color=foreground, weight=700, max_width=card_w-70)
+        cursor = y+59+role_extra
         n = words(current, panel["title"], x+20, cursor, size=22, weight=700, max_width=card_w-42)
         cursor += n*28+7
         n = words(current, panel["claim"], x+20, cursor, size=17, color=SUBTLE, max_width=card_w-42)
         cursor += n*22+13
+        info={"id":panel_id,"reading_order":index+1,"box":[x,y,card_w,card_h],"role":panel.get("role")}
+        for step_index,(step,space) in enumerate(steps,1):
+            key=f"{panel_id}-step-{step_index}"
+            recorder.add(key,step.get("refs"),required=True)
+            station=element(current,"g",id=key)
+            element(station,"rect",x=x+19,y=cursor-9,width=card_w-38,height=space-8,rx=5,fill=PAPER)
+            words(station,str(step_index),x+33,cursor+8,size=13,color=foreground,weight=700)
+            words(station,step["label"],x+55,cursor+8,size=13,max_width=card_w-88)
+            cursor+=space
         if panel.get("source_image"):
             image = panel["source_image"]
             path = confined(root, image["path"])
-            recorder.add(panel_id+"-image", image.get("refs"), required=True)
-            asset_image(current, path, x+19, cursor-9, card_w-38, 150)
-            cursor += 169
+            image_id=panel_id+"-image"
+            recorder.add(image_id, image.get("refs"), required=True)
+            if path.suffix.lower()==".pdf":
+                with TemporaryDirectory(prefix="zzu-abstract-asset-") as tmp:
+                    cropped=Path(tmp)/"source-crop.png"
+                    info["source_crop"]=crop_panel(path,int(image["page"]),image["box"],cropped,
+                                                 int(image.get("dpi",220)))
+                    asset_image(current,cropped,x+19,cursor-9,card_w-38,150,image_id)
+            else:
+                asset_image(current,path,x+19,cursor-9,card_w-38,150,image_id)
+            info["source_asset"]=path.relative_to(root.resolve()).as_posix()
+            if image.get("caption"):
+                words(current,image["caption"],x+20,cursor+158,size=12,color=SUBTLE,max_width=card_w-42)
+            cursor += image_space
         if panel.get("metric"):
             metric = panel["metric"]
             recorder.add(panel_id+"-metric", metric.get("refs"), required=True)
-            words(current, metric["display"], x+20, cursor+10, size=30, color=foreground, weight=700,
+            measured=element(current,"g",id=panel_id+"-metric")
+            words(measured, metric["display"], x+20, cursor+10, size=30, color=foreground, weight=700,
                   max_width=card_w-42)
-            words(current, metric["context"], x+20, cursor+36, size=13, max_width=card_w-42,
+            words(measured, metric["context"], x+20, cursor+36*metric_lines, size=13, max_width=card_w-42,
                   color=SUBTLE)
-            cursor += 75
+            cursor += metric_space
         if panel.get("comparison"):
             cursor += comparison_bars(current,panel_id,panel["comparison"],x+20,cursor,
                                       card_w-42,recorder)
         for statement_index, item in enumerate(statements, 1):
-            recorder.add(f"{panel_id}-e{statement_index}", item.get("refs"), required=True)
-            element(current, "circle", cx=x+24, cy=cursor-4, r=3, fill=foreground)
-            n = words(current, item["text"], x+36, cursor, size=15, color=INK_COLOR,
+            statement_id=f"{panel_id}-e{statement_index}"
+            recorder.add(statement_id,item.get("refs"),required=True)
+            statement=element(current,"g",id=statement_id)
+            element(statement, "circle", cx=x+24, cy=cursor-4, r=3, fill=foreground)
+            n = words(statement, item["text"], x+36, cursor, size=15, color=INK_COLOR,
                       max_width=card_w-54)
             cursor += n*19+14
         if index<len(panels)-1 and panel.get("next_relation"):
@@ -445,10 +566,31 @@ def abstract_figure(plan, recorder, root):
             recorder.add(panel_id+"-next", link.get("refs"), required=True)
             kind = link.get("kind", "temporal")
             shape, color, dash, _ = EDGES[kind]
-            element(links, "path", d=f"M{x+card_w+5} {y+137} h27", fill="none", stroke=color,
+            nx,ny,_=positions[index+1]
+            path=f"M{x+card_w+5} {y+123} H{nx-4}" if ny==y else (
+                f"M{x+card_w/2} {y+card_h+4} V{ny-23} H{nx+card_w/2} V{ny-4}")
+            element(links, "path", id=panel_id+"-next", d=path, fill="none", stroke=color,
                     stroke_width=2.4, stroke_dasharray=dash,
                     marker_end=f"url(#{shape}-{color[1:]})" if shape else None)
-    return svg, {"kind":"abstract","panel_count":len(panels),"panels":sorted(panel_ids)}
+        info["remaining_vertical_space"]=round(y+card_h-cursor,2)
+        records.append(info)
+    takeaway=plan.get("takeaway")
+    if takeaway:
+        recorder.add("figure-takeaway",takeaway.get("refs"),required=True)
+        info=element(title,"g",id="figure-takeaway")
+        bottom=offset_y+top+sum(row_heights)+row_gap*(len(row_heights)-1)
+        words(info,takeaway.get("label","Key conclusion"),offset_x+29,bottom+25,size=13,color=TEAL,weight=700)
+        words(info,takeaway["text"],offset_x+29,bottom+49,size=17,weight=700,max_width=inner_w-88)
+    metadata={"kind":"abstract","panel_count":len(panels),"panels":sorted(panel_ids),"columns":columns,
+              "canvas":[width,height],"layout_boxes":records,"warnings":[]}
+    if physical:
+        smallest_pt=12*min(physical["width"]/width,physical["height"]/height)*(72/25.4)
+        metadata["smallest_text_pt"]=round(smallest_pt,2)
+        if smallest_pt<numeric(plan.get("min_text_pt",6),"min_text_pt"):
+            metadata["warnings"].append("Figure text may be too small at the target size. Shorten the content, change the columns or check the permitted dimensions.")
+    if any(row["remaining_vertical_space"]<0 for row in records):
+        metadata["warnings"].append("Panel content may exceed its assigned height. Shorten the phrases and inspect the preview.")
+    return svg, metadata
 
 
 def checked_svg(path):
@@ -576,7 +718,7 @@ def build(plan, root: Path, out: Path, mode):
                       "editable_text_items":sum(n.tag==f"{{{SVG}}}text" for n in tree.iter()),
                       "layer_count":sum(n.get(f"{{{INK}}}groupmode")=="layer" for n in tree.iter()),
                       "view_box":tree.get("viewBox"), "width":tree.get("width"),"height":tree.get("height")}}
-    issues = []
+    issues = list(metadata.get("warnings",()))
     try:
         pdf, png, report = vector_export(source, out, dpi=int(plan.get("dpi", 180)))
         actual.update(exports=[pdf.name,png.name],preview=png.name,

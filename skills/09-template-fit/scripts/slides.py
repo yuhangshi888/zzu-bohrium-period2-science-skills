@@ -543,7 +543,12 @@ def fit_migrated(pres, original, migration, plan, audit):
                     if ph:
                         node=ph[0]
                         node.getparent().remove(node)
-                        audit.append(f"Slide {i+1}, placeholder {idx}: retained as ordinary editable shape")
+                        x,y,w,h=bb
+                        restored=(delta[0]+x*scale,delta[1]+y*scale,w*scale,h*scale)
+                        set_bounds(shape,restored)
+                        decision["action"]="retained_as_editable_shape"
+                        decision["restored_bounds_emu"]=list(map(int,restored))
+                        continue
                 elif plan.get("follow_placeholders",True) and shape.has_text_frame:
                     for xfrm in shape._element.xpath("./p:spPr/a:xfrm"):
                         xfrm.getparent().remove(xfrm)
@@ -673,8 +678,9 @@ def execute(plan, root, out, mode):
     meta["source_inputs"]={key:{"path":p.relative_to(root.resolve()).as_posix(),"sha256":digest(p)}
                            for key,p in (("start_deck",source),("template",template)) if p}
     if template:
+        migration_order=plan.get("slide_order") or list(range(1,len(meta["slides"])+1))
         for number,entry in enumerate(meta["slides"],1):
-            layout = migrated[number-1]["template_key"] if migrated else entry["layout"]
+            layout = migrated[migration_order[number-1]-1]["template_key"] if migrated else entry["layout"]
             recorder.add(f"slide-{number}-layout",[
                 {"path":meta["source_inputs"]["template"]["path"],"locator":f"layout {layout}"}])
     if source:
@@ -683,14 +689,18 @@ def execute(plan, root, out, mode):
         recorded = {item["slide"]:item for item in plan_records}
         for i,original_i in enumerate(order,1):
             published = meta["slides"][i-1]
+            prior = before["slides"][original_i-1]
             ref = recorder.add(f"slide-{i}-editable-original",[
                 {"path":actual_source,"locator":f"slide {original_i}"}])
             if i not in recorded:
                 title = next((s["text"] for s in published["shapes"]
                               if (s.get("placeholder") or {}).get("type") in {"title","ctrTitle"}),"")
+                if not title:
+                    source_titles={s["id"] for s in prior["shapes"]
+                                   if (s.get("placeholder") or {}).get("type") in {"title","ctrTitle"}}
+                    title=next((s["text"] for s in published["shapes"] if s["id"] in source_titles),"")
                 plan_records.append({"slide":i,"title":title,"claim":title,"refs":ref,
                                      "notes":published["notes"],"source_deck_page":original_i})
-            prior = before["slides"][original_i-1]
             current = {(item["id"],item["text"]) for item in published["shapes"]}
             expected = {(item["id"],item["text"]) for item in prior["shapes"]}
             published["same_source_shape_text"] = expected==current

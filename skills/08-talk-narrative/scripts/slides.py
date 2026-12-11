@@ -12,12 +12,13 @@ from tempfile import TemporaryDirectory
 
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
+from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
 from pptx.enum.text import MSO_AUTO_SIZE, MSO_ANCHOR
 from pptx.enum.shapes import PP_PLACEHOLDER
 from pptx.util import Inches, Pt
 
 from common import (INPUT_ROOT, OUTPUT_ROOT, Evidence, confined, digest, final_result,
-                    label_units, normalize_text, pdf_page_text, read_json, save_json, sequence, wrap)
+                    label_units, normalize_text, numeric, pdf_page_text, read_json, save_json, sequence, wrap)
 from exports import crop_panel, pdf_check, png_check, rasterize_pdf, render_office, vector_export
 from pptx_parts import (P, Package, choose_layout, input_report, migrate_deck, package_errors,
                         pptx_copy, tag)
@@ -115,22 +116,47 @@ def slide_record(number, item, recorder, required=True):
             target=f"slide-{number}-table-{i}-r{row['row']}-c{row['column']}"
             separate.append({**row,"refs":recorder.add(target,row.get("refs"),required=True)})
         tables.append({**table,"refs":refs_table,"cell_sources":separate})
+    charts=[]
+    for i,chart in enumerate(sequence(item.get("charts",item.get("chart"))),1):
+        key=f"slide-{number}-chart-{i}"
+        category_labels=[str(label).strip() for label in chart["categories"]]
+        if not 2<=len(category_labels)<=20 or "" in category_labels or len(set(category_labels))!=len(category_labels):
+            raise ValueError("A slide chart requires 2–20 distinct source categories")
+        chart_refs=recorder.add(key,chart.get("refs"),required=True)
+        series_list=[]
+        for j,series in enumerate(chart["series"],1):
+            values=series["values"]
+            if len(values)!=len(category_labels):
+                raise ValueError("Each series needs the source number of category values")
+            points=series.get("point_refs")
+            if points is not None and len(points)!=len(values):
+                raise ValueError("Point references must correspond to the category order")
+            refs=recorder.add(f"{key}-s{j}",series.get("refs") or chart_refs,required=True)
+            linked=[]
+            for k,value in enumerate(values,1):
+                loc=points[k-1] if points else refs
+                point=recorder.add(f"{key}-s{j}-p{k}",loc,required=value is not None)
+                linked.append({"category":category_labels[k-1],"value":numeric(value,"chart value")
+                               if value is not None else None,"refs":point})
+            series_list.append({"name":str(series["name"]),"points":linked})
+        if not 1<=len(series_list)<=5 or len({s["name"] for s in series_list})!=len(series_list):
+            raise ValueError("Choose one to five uniquely labelled native data series")
+        charts.append({**chart,"categories":category_labels,"refs":chart_refs,"series":series_list})
     return {"slide":number,"title":str(item["title"]),
             "claim":str(item.get("claim") or item["title"]),"refs":refs,"bullets":takeaways,
-            "figures":cards, "tables":tables, "role":item.get("role"), "limits":item.get("limits")}
+            "figures":cards,"tables":tables,"charts":charts,"role":item.get("role"),"limits":item.get("limits")}
 
 
 def seconds_per_slide(items, total):
     if not items:
         return []
-    if total is None:
-        chosen = [item.get("seconds") for item in items]
-        return chosen
-    if type(total) is not int or total < len(items):
-        raise ValueError("duration_seconds must be an integer allowing at least one second per slide")
     fixed = [item.get("seconds") for item in items]
     if any(t is not None and (type(t) is not int or t<=0) for t in fixed):
         raise ValueError("Slide seconds must be positive integers")
+    if total is None:
+        return fixed
+    if type(total) is not int or total < len(items):
+        raise ValueError("duration_seconds must be an integer allowing at least one second per slide")
     remaining = total-sum(t or 0 for t in fixed)
     flexible = [i for i,t in enumerate(fixed) if t is None]
     if remaining<len(flexible) or (not flexible and remaining):
@@ -310,6 +336,43 @@ def add_native_table(slide,table,box,audit):
     return {"shape_id":shape.shape_id,"rows":len(body),"columns":len(header),"bounds_emu":list(box)}
 
 
+def add_native_chart(slide,spec,box):
+    kind=spec.get("kind","column")
+    types={"column":XL_CHART_TYPE.COLUMN_CLUSTERED,"bar":XL_CHART_TYPE.BAR_CLUSTERED,
+           "line":XL_CHART_TYPE.LINE_MARKERS}
+    if kind not in types:
+        raise ValueError("Native chart kind must be column, bar or line")
+    if not all(str(spec.get(key,"")).strip() for key in ("category_label","value_label")):
+        raise ValueError("State both chart axes and any source units")
+    data=CategoryChartData()
+    data.categories=spec["categories"]
+    all_values=[point["value"] for series in spec["series"] for point in series["points"]]
+    if not any(item is not None for item in all_values):
+        raise ValueError("A native chart needs at least one measured value")
+    for series in spec["series"]:
+        data.add_series(series["name"],[point["value"] for point in series["points"]])
+    frame=slide.shapes.add_chart(types[kind],*box,data)
+    frame.name=spec.get("label","Editable source chart")
+    chart=frame.chart
+    chart.has_legend=len(spec["series"])>1 or bool(spec.get("show_legend"))
+    if chart.has_legend:
+        chart.legend.position=XL_LEGEND_POSITION.BOTTOM
+        chart.legend.font.size=Pt(10)
+    for axis,key in ((chart.category_axis,"category_label"),(chart.value_axis,"value_label")):
+        axis.has_title=True
+        text=axis.axis_title.text_frame
+        text.text=spec[key]
+        text.paragraphs[0].font.size=Pt(11)
+        axis.tick_labels.font.size=Pt(9)
+    if kind!="line":
+        if min(v for v in all_values if v is not None)>=0:
+            chart.value_axis.minimum_scale=0
+        elif max(v for v in all_values if v is not None)<=0:
+            chart.value_axis.maximum_scale=0
+    return {"shape_id":frame.shape_id,"kind":kind,"categories":len(spec["categories"]),
+            "series":len(spec["series"]),"bounds_emu":list(box)}
+
+
 def build(pres, package, plan, root, recorder, temp, audit):
     remove_sample_slides(pres)
     templates = package.layouts() if package else {
@@ -331,7 +394,8 @@ def build(pres, package, plan, root, recorder, temp, audit):
     for i,spec in enumerate(pages,1):
         record = slide_record(i,spec,recorder)
         record["seconds"]=timing[i-1]
-        present_assets = [(item,False) for item in record["figures"]]+[(item,True) for item in record["tables"]]
+        present_assets=[(item,kind) for kind,group in (("figure",record["figures"]),("table",record["tables"]),
+                                                       ("chart",record["charts"])) for item in group]
         selection = choose_layout(templates,spec.get("layout"),
                                   kind="figure" if present_assets else "title" if i==1 else "body")
         slide = pres.slides.add_slide(layouts[selection])
@@ -348,6 +412,15 @@ def build(pres, package, plan, root, recorder, temp, audit):
         texts = [point["text"] for point in record["bullets"]]
         if normalize_text(record["claim"])!=normalize_text(record["title"]):
             texts.insert(0,record["claim"])
+        visual_layout=spec.get("visual_layout","auto")
+        if visual_layout not in {"auto","side","wide"}:
+            raise ValueError("visual_layout must be auto, side or wide")
+        wide=has_visual and (not texts or visual_layout=="wide" or
+                             visual_layout=="auto" and len(present_assets)>1 and len(texts)<=2
+                             and sum(label_units(text) for text in texts)<=110)
+        if wide and texts:
+            set_bounds(body,scaled(pres.slide_width,pres.slide_height,(.066,.25,.87,.133)))
+            native_body=False
         if texts:
             original_geometry = bounds(body)
             if original_geometry[2]<=0 or original_geometry[3]<=0:
@@ -362,19 +435,20 @@ def build(pres, package, plan, root, recorder, temp, audit):
             count = len(present_assets)
             if count>3:
                 raise ValueError(f"Slide {i}: place no more than three independently readable figures")
-            for j,(visual,is_table) in enumerate(present_assets):
-                wide = not texts
+            record["visual_layout"]="wide" if wide else "side"
+            for j,(visual,kind) in enumerate(present_assets):
                 start_x = .069 if wide else .514
                 one = (.876 if wide else .42)
                 x = start_x
                 if wide and count>1:
                     one = (.876-.045*(count-1))/count
                     x += j*(one+.045)
-                top = .276 if wide or count==1 else .277+j*(.61/count)
-                box_h = .56 if wide or count==1 else .59/count
+                top = (.412 if texts else .276) if wide else .276 if count==1 else .277+j*(.61/count)
+                box_h = (.433 if texts else .56) if wide else .56 if count==1 else .59/count
                 box = scaled(pres.slide_width,pres.slide_height,(x,top,one,box_h-.045))
-                visual["actual"] = (add_native_table(slide,visual,box,audit) if is_table else
-                                    add_visual(slide,pres,visual,box,root,temp,f"{i}-{j}"))
+                visual["actual"]=(add_native_table(slide,visual,box,audit) if kind=="table" else
+                                  add_native_chart(slide,visual,box) if kind=="chart" else
+                                  add_visual(slide,pres,visual,box,root,temp,f"{i}-{j}"))
                 if visual.get("caption"):
                     caption = text_at(slide,"Source figure caption",scaled(pres.slide_width,pres.slide_height,
                                       (x,top+box_h-.036,one,.071 if count==1 else .048)))

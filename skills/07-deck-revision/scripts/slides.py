@@ -438,14 +438,22 @@ def find_shape(slide, shape_id):
     return results[0]
 
 
+def one_based(value, length, label):
+    if type(value) is not int and not (isinstance(value,str) and value.isdecimal()):
+        raise ValueError(f"{label} must be an integer in 1–{length}")
+    location=int(value)
+    if not 1<=location<=length:
+        raise ValueError(f"{label} must be an integer in 1–{length}")
+    return location-1
+
+
 def update_content(pres, plan, root, recorder):
     changes = []
     updated=set()
     for action in plan.get("edits",[]):
-        number=int(action["slide"])
-        if not 1<=number<=len(pres.slides):
-            raise ValueError(f"Unknown edit page {number}")
-        slide=pres.slides[number-1]
+        slide_index=one_based(action["slide"],len(pres.slides),"Slide")
+        number=slide_index+1
+        slide=pres.slides[slide_index]
         mode=action["op"]
         if mode=="notes":
             before=slide.notes_slide.notes_text_frame.text if slide.has_notes_slide else ""
@@ -458,12 +466,20 @@ def update_content(pres, plan, root, recorder):
             shape_id=action["shape_id"]
             shape=find_shape(slide,shape_id)
             if mode in {"replace_text","table_cell"}:
-                frame=shape.text_frame if mode=="replace_text" else shape.table.cell(
-                    int(action["row"])-1,int(action["column"])-1).text_frame
+                if mode=="replace_text":
+                    if not shape.has_text_frame:
+                        raise ValueError("Selected shape has no editable text frame")
+                    frame=shape.text_frame
+                else:
+                    if not shape.has_table:
+                        raise ValueError("Selected shape is not an editable table")
+                    row=one_based(action["row"],len(shape.table.rows),"Table row")
+                    column=one_based(action["column"],len(shape.table.columns),"Table column")
+                    frame=shape.table.cell(row,column).text_frame
                 old=str(action["old"])
                 new=str(action["new"])
                 if "paragraph" in action:
-                    paragraphs=[frame.paragraphs[int(action["paragraph"])-1]]
+                    paragraphs=[frame.paragraphs[one_based(action["paragraph"],len(frame.paragraphs),"Paragraph")]]
                 else:
                     paragraphs=[p for p in frame.paragraphs if old in p.text]
                 if len(paragraphs)!=1 or not replace_fragment(paragraphs[0],old,new,action.get("occurrence")):
@@ -477,7 +493,10 @@ def update_content(pres, plan, root, recorder):
                 picture,rid=slide.part.get_or_add_image_part(str(source))
                 x,y,w,h=bounds(shape)
                 pw,ph=picture.image.size
-                if action.get("fit","contain")=="contain":
+                fit=action.get("fit","contain")
+                if fit not in {"contain","cover"}:
+                    raise ValueError("Picture fit must be contain or cover")
+                if fit=="contain":
                     ratio=min(w/pw,h/ph)
                     ww,hh=round(pw*ratio),round(ph*ratio)
                     set_bounds(shape,(x+(w-ww)//2,y+(h-hh)//2,ww,hh))

@@ -4,6 +4,8 @@ from __future__ import annotations
 import argparse
 import base64
 from collections import Counter, defaultdict
+from functools import lru_cache
+from heapq import heappop, heappush
 import json
 from pathlib import Path
 import re
@@ -187,6 +189,86 @@ def ranked_columns(nodes, edges):
     return {key: indexes[value] for key, value in rank.items()}
 
 
+def cuts_box(a,b,box,padding=0):
+    """Return whether a line segment enters the open interior of a box."""
+    x,y,w,h=box
+    low,high=0.,1.
+    for start,stop,left,right in ((a[0],b[0],x-padding,x+w+padding),(a[1],b[1],y-padding,y+h+padding)):
+        speed=stop-start
+        if not speed:
+            if not left<start<right:
+                return False
+            continue
+        u,v=sorted(((left-start)/speed,(right-start)/speed))
+        low,high=max(low,u),min(high,v)
+        if low>=high:
+            return False
+    return True
+
+
+def cubic_trace(a,b,c,d):
+    return [tuple((1-t)**3*a[axis]+3*(1-t)**2*t*b[axis]+3*(1-t)*t*t*c[axis]+t**3*d[axis]
+                  for axis in (0,1)) for t in (i/32 for i in range(33))]
+
+
+def clear_route(source, target, boxes, first_side, second_side, shift):
+    margin=11
+    def port(box,side,distance):
+        x,y,w,h=box
+        xx=x+w/2+max(-w*.3,min(w*.3,shift))
+        yy=y+h/2+max(-h*.3,min(h*.3,shift))
+        return {"left":(x-distance,yy),"right":(x+w+distance,yy),
+                "top":(xx,y-distance),"bottom":(xx,y+h+distance)}[side]
+    start,end=port(boxes[source],first_side,margin),port(boxes[target],second_side,margin)
+    x_path=sorted({start[0],end[0]}|{p for x,_,w,_ in boxes.values() for p in (x-margin,x+w+margin)})
+    y_path=sorted({start[1],end[1]}|{p for _,y,_,h in boxes.values() for p in (y-margin,y+h+margin)})
+    start_index=(x_path.index(start[0]),y_path.index(start[1]),0)
+    final_index=(x_path.index(end[0]),y_path.index(end[1]))
+
+    @lru_cache(maxsize=None)
+    def neighbors(i,j):
+        origin=x_path[i],y_path[j]
+        choices=[]
+        for di,dj,direction in ((1,0,1),(-1,0,1),(0,1,2),(0,-1,2)):
+            x,y=i+di,j+dj
+            if 0<=x<len(x_path) and 0<=y<len(y_path):
+                waypoint=x_path[x],y_path[y]
+                if not any(cuts_box(origin,waypoint,box,margin) for box in boxes.values()):
+                    choices.append(((x,y,direction),abs(waypoint[0]-origin[0])+abs(waypoint[1]-origin[1])))
+        return choices
+
+    queue=[(0.,start_index)]
+    distances={start_index:0.}
+    parents={}
+    while queue:
+        distance,point=heappop(queue)
+        if distance!=distances[point]:
+            continue
+        if point[:2]==final_index:
+            break
+        for goal,length in neighbors(*point[:2]):
+            score=distance+length+(26 if point[2] and point[2]!=goal[2] else 0)
+            if score<distances.get(goal,float("inf")):
+                distances[goal]=score
+                parents[goal]=point
+                heappush(queue,(score,goal))
+    else:
+        return None
+    route=[port(boxes[target],second_side,3)]
+    while point!=start_index:
+        route.append((x_path[point[0]],y_path[point[1]]))
+        point=parents[point]
+    route.extend((start,port(boxes[source],first_side,1)))
+    route.reverse()
+    trimmed=[]
+    for p in route:
+        if len(trimmed)>1 and any(trimmed[-2][k]==trimmed[-1][k]==p[k] for k in (0,1)):
+            trimmed[-1]=p
+        elif not trimmed or p!=trimmed[-1]:
+            trimmed.append(p)
+    return trimmed
+
+
 def draw_link(floor, captions, edge, boxes, horizontal, index, parallel_offset=0):
     a, b = edge["source"], edge["target"]
     ax, ay, aw, ah = boxes[a]
@@ -196,6 +278,8 @@ def draw_link(floor, captions, edge, boxes, horizontal, index, parallel_offset=0
     shape, color, dash, _ = EDGES[edge["kind"]]
     if edge.get("certainty") in {"uncertain", "hypothetical", "inferred"}:
         dash = "3 5"
+    samples=[]
+    sides=("right","left")
     if a == b:
         stop = ax+aw*.72
         top = ay-17-(index%3)*5
@@ -206,11 +290,14 @@ def draw_link(floor, captions, edge, boxes, horizontal, index, parallel_offset=0
         bend = (start+end)/2 + (index%5-2)*8
         path = f"M{start} {ac} C{bend} {ac} {bend} {bc} {end} {bc}"
         lx, ly = (start+end)/2, (ac+bc)/2-9
+        samples=cubic_trace((start,ac),(bend,ac),(bend,bc),(end,bc))
     elif bx < ax-10:
         start, end = ax, bx+bw+3
         channel = min(ay, by)-15-(index%5)*6
         path = f"M{start} {ac} H{start-22} V{channel} H{end+18} V{bc} H{end}"
         lx, ly = (start+end)/2, channel-7
+        samples=[(start,ac),(start-22,ac),(start-22,channel),(end+18,channel),(end+18,bc),(end,bc)]
+        sides=("left","right")
     else:
         start, end = ax+aw/2+14, bx+bw/2+14
         direction = 1 if ac < bc else -1
@@ -219,9 +306,30 @@ def draw_link(floor, captions, edge, boxes, horizontal, index, parallel_offset=0
         waypoint = max(ax+aw, bx+bw)+16+(index%5)*5
         path = f"M{start} {yy} C{waypoint} {yy} {waypoint} {zz} {end} {zz}"
         lx, ly = waypoint+12, (yy+zz)/2-6+parallel_offset
+        samples=cubic_trace((start,yy),(waypoint,yy),(waypoint,zz),(end,zz))
+        sides=("bottom","top") if direction==1 else ("top","bottom")
+    source_port=edge.get("source_port",sides[0])
+    target_port=edge.get("target_port",sides[1])
+    if any(port not in {"top","right","bottom","left"} for port in (source_port,target_port)):
+        raise ValueError("Connection ports are top, right, bottom or left")
+    obstacles=[box for name,box in boxes.items() if name not in (a,b)]
+    blocked=any(cuts_box(u,v,box,4) for u,v in zip(samples,samples[1:]) for box in obstacles)
+    routing="direct"
+    if a!=b and (blocked or "source_port" in edge or "target_port" in edge):
+        waypoints=clear_route(a,b,boxes,source_port,target_port,parallel_offset)
+        if waypoints:
+            path=" ".join(f"{op}{x} {y}" for op,(x,y) in zip(["M"]+["L"]*(len(waypoints)-1),waypoints))
+            lines=[(u,v) for u,v in zip(waypoints,waypoints[1:]) if u[1]==v[1]]
+            if lines:
+                u,v=max(lines,key=lambda line:abs(line[1][0]-line[0][0]))
+                lx,ly=(u[0]+v[0])/2,u[1]-8
+            routing="clearance_route"
+        else:
+            routing="requires_review"
     mark = f"url(#{shape}-{color[1:]})" if shape else None
     group = element(floor, "g", id="edge-"+edge["id"], data_source="node-"+a,
-                    data_target="node-"+b, data_relation=edge["kind"], data_directed=str(bool(shape)).lower())
+                    data_target="node-"+b, data_relation=edge["kind"], data_directed=str(bool(shape)).lower(),
+                    data_routing=routing)
     title = f"{a} → {b}: {edge['kind']}" if shape else f"{a} — {b}: {edge['kind']}"
     element(group, "title").text = title
     element(group, "path", d=path, fill="none", stroke=color, stroke_width=2.45,
@@ -236,6 +344,7 @@ def draw_link(floor, captions, edge, boxes, horizontal, index, parallel_offset=0
                 height=17+(count-1)*15, rx=4, fill=PAPER, opacity=.94)
         words(captions, label, lx, ly, size=12, color=color, weight=700,
               max_width=label_width-5, anchor="middle")
+    return routing
 
 
 def graph(plan, mode, recorder):
@@ -292,11 +401,15 @@ def graph(plan, mode, recorder):
     objects = layer(svg, "entities", "Entities and annotations")
     parallel_count = Counter((edge["source"],edge["target"]) for edge in edges)
     parallel_index = Counter()
+    edge_routes={}
     for index, edge in enumerate(edges):
         pair=(edge["source"],edge["target"])
         slot=parallel_index[pair]-(parallel_count[pair]-1)/2
         parallel_index[pair]+=1
-        draw_link(paths, captions, edge, boxes, max_width, index,slot*17)
+        route=draw_link(paths, captions, edge, boxes, max_width, index,slot*17)
+        edge_routes[edge["id"]]=route
+        if route=="requires_review":
+            recorder.warnings.append(f"edge-{edge['id']}: no clear route found at this layout")
     group_keys = list(groups)
     for key, node in nodes.items():
         x,y,w,h = boxes[key]
@@ -326,7 +439,8 @@ def graph(plan, mode, recorder):
                    for k,n in nodes.items()},
         "semantic_legend": {kind: translations.get(kind, EDGES[kind][3]) for kind in relation_kinds},
         "relations": [dict(id=e["id"], source=e["source"], target=e["target"],
-                           kind=e["kind"], label=e.get("label"), certainty=e.get("certainty"))
+                           kind=e["kind"], label=e.get("label"),certainty=e.get("certainty"),
+                           routing=edge_routes[e["id"]],source_port=e.get("source_port"),target_port=e.get("target_port"))
                       for e in edges],
     }
     return svg, record

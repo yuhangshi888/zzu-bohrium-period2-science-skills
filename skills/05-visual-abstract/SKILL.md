@@ -37,3 +37,7 @@ description: Compose an editable, single-page graphical abstract with authentic 
 - 打开每页或每幅最终预览。修复有证据、方向、尺寸、文字溢出、分辨率或版式问题的部分。脚本给出的配置和尺寸检查要与实际文件核对。材料缺失、语义不确定和运行失败分别记录。若某工具缺席，保留真实生成的源文件，检查环境提供的等价渲染器。只在运行环境允许时安装缺失依赖。
 
 若材料中两至五个观测共享同一单位和合理零点，面板可提供 comparison。给出 label、unit 和含 label、value、refs 的 values，生成可读数的编辑图元。
+
+## 复杂输入的处理
+
+如果赛题指定实际栏宽或画布，传入 `width_mm`、`height_mm`。可用 `columns` 固定栏数，`min_text_pt` 设定字号下限。用 `source_image` 的 `path`、`page`、`box`、`caption` 直接定位原 PDF 页面及图框，裁切坐标按左上角归一化。方法面板可添加带 `label`、`refs` 的 `steps`。独立结论可用带 `text` 和 `refs` 的 `takeaway`，避免重复原句。

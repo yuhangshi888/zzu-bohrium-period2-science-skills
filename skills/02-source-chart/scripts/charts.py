@@ -171,7 +171,7 @@ def read_panels(plan, root, recorder):
                            "error_kind":error.get("kind"),"points":points})
         if len(groups)>1 and len({g["label"] for g in groups})!=len(groups):
             raise ValueError("Legend series labels must uniquely identify the source groups")
-        measured.append({"kind":kind,"number":i,"groups":groups,"options":panel,
+        measured.append({"kind":kind,"number":i,"groups":groups,"options":panel,"x_type":x_type,
                          "source_rows":len(rows),"omitted":skipped})
     return measured
 
@@ -212,7 +212,7 @@ def style_axis(ax, entry):
         raise ValueError("Unsupported scale")
     for name, scale in axis_types.items():
         if scale=="log":
-            if name=="x" and options.get("x_type","number")!="number":
+            if name=="x" and entry["x_type"]!="number":
                 raise ValueError("A categorical axis cannot be logarithmic")
             if name=="y" and entry["kind"] in {"bar","stacked_bar","heatmap","box"}:
                 raise ValueError("Use an explicit task-specific plotting method for this logarithmic chart")
@@ -248,14 +248,26 @@ def style_axis(ax, entry):
         ax.spines[["top","right"]].set_visible(False)
 
 
+def cell_boundaries(centers, logarithmic=False):
+    if logarithmic and any(x<=0 for x in centers):
+        raise ValueError("Logarithmic heatmap coordinates must be positive")
+    work=[math.log(x) for x in centers] if logarithmic else centers
+    if len(work)==1:
+        bounds=[work[0]-.5,work[0]+.5]
+    else:
+        inner=[(a+b)/2 for a,b in zip(work,work[1:])]
+        bounds=[2*work[0]-inner[0],*inner,2*work[-1]-inner[-1]]
+    return [math.exp(x) for x in bounds] if logarithmic else bounds
+
+
 def plot_panel(fig, ax, entry):
     kind, groups, options = entry["kind"],entry["groups"],entry["options"]
     colors = options.get("colors") or PALETTE
     if not isinstance(colors,list) or not colors:
         raise ValueError("Color mapping must be a nonempty ordered palette")
-    categorical = options.get("x_type","category" if kind in {"bar","stacked_bar","box","heatmap"} else "number")=="category"
-    labels = fixed_categories(groups,"x") if categorical else []
-    if len(labels)>55:
+    categorical = entry["x_type"]=="category"
+    labels = fixed_categories(groups,"x") if categorical else sorted(set(fixed_categories(groups,"x")))
+    if categorical and len(labels)>55:
         raise ValueError("Split overcrowded categorical plots or use a task-appropriate plot type")
     index = {value:i for i,value in enumerate(labels)}
     if kind=="heatmap":
@@ -274,19 +286,27 @@ def plot_panel(fig, ax, entry):
                 matrix[cell] = v["y"]
             point["display_slot"]=list(cell)
         map_color = str(options.get("cmap","viridis"))
-        img = ax.imshow(matrix,cmap=map_color,aspect="auto",interpolation="nearest")
-        attach_ids(img,groups[0]["id"])
+        centers=list(range(len(labels))) if categorical else labels
+        xe=cell_boundaries(centers, options.get("xscale")=="log")
+        ye=[i-.5 for i in range(len(row_labels)+1)]
+        mesh = ax.pcolormesh(xe,ye,np.ma.masked_invalid(matrix),cmap=map_color,
+                             shading="flat",rasterized=False)
+        attach_ids(mesh,groups[0]["id"])
+        ax.set_ylim(ye[-1],ye[0])
         ax.set_yticks(range(len(row_labels)),row_labels)
-        fig.colorbar(img,ax=ax,shrink=.83,label=options.get("color_label") or groups[0]["label"])
+        key=fig.colorbar(mesh,ax=ax,shrink=.83,label=options.get("color_label") or groups[0]["label"])
+        if key.solids is not None:
+            key.solids.set_rasterized(False)
     elif kind=="box":
-        positions = list(range(len(labels)))
+        positions = list(range(len(labels))) if categorical else labels
+        spacing=min((b-a for a,b in zip(positions,positions[1:])),default=1.0)
         for j,g in enumerate(groups):
             values = [[p["values"]["y"] for p in g["points"]
                        if p["values"]["x"]==x and p["values"]["y"] is not None] for x in labels]
             usable = [(i,v) for i,v in zip(positions,values) if v]
             if not usable:
                 continue
-            width = .8/len(groups)
+            width = .8*spacing/len(groups)
             shifts = [i+(j-(len(groups)-1)/2)*width for i,_ in usable]
             result = ax.boxplot([v for _,v in usable],positions=shifts,widths=width*.82,
                                 patch_artist=True,manage_ticks=False,showfliers=True)
@@ -303,7 +323,8 @@ def plot_panel(fig, ax, entry):
             shape = SHAPES[j%len(SHAPES)]
             symbol = next((p["values"] for p in g["points"] if "error_low" in p["values"]),None)
             ys = [p["values"]["y"] for p in g["points"]]
-            xs = [index.get(p["values"]["x"],p["values"]["x"]) for p in g["points"]]
+            plotted = [float("nan") if value is None else value for value in ys]
+            xs = [index[p["values"]["x"]] if categorical else p["values"]["x"] for p in g["points"]]
             err = None
             if symbol:
                 err = [[p["values"].get(k, 0.0) for p in g["points"]] for k in ("error_low","error_high")]
@@ -333,7 +354,7 @@ def plot_panel(fig, ax, entry):
                         raise RuntimeError("Bar height differs from the mapped value")
                     point["display_slot"]=[x,bottom,y]
             elif kind=="scatter" and err is None:
-                artist = ax.scatter(xs,ys,label=g["label"],s=33,marker=shape,color=color,
+                artist = ax.scatter(xs,plotted,label=g["label"],s=33,marker=shape,color=color,
                                     alpha=.85,edgecolors="white",linewidth=.4)
                 attach_ids(artist,g["id"])
                 for pos,point in enumerate(g["points"]):
@@ -341,15 +362,17 @@ def plot_panel(fig, ax, entry):
             else:
                 did = "none" if kind=="scatter" else ("-" if j%2==0 else "--")
                 if err:
-                    result = ax.errorbar(xs,ys,yerr=err,marker=shape,linestyle=did,
+                    result = ax.errorbar(xs,plotted,yerr=err,marker=shape,linestyle=did,
                                          label=g["label"],color=color,markersize=4.6,capsize=2.6)
                     for part,thing in enumerate(result.lines):
                         attach_ids(thing,f"{g['id']}-part-{part}")
                 else:
-                    line, = ax.plot(xs,ys,linestyle=did,marker=shape,color=color,
+                    line, = ax.plot(xs,plotted,linestyle=did,marker=shape,color=color,
                                     label=g["label"],linewidth=1.8,markersize=4.6)
                     attach_ids(line,g["id"])
-                    if list(line.get_ydata())!=ys:
+                    data=list(line.get_ydata())
+                    if len(data)!=len(ys) or any(not math.isnan(a) if b is None else a!=b
+                                                 for a,b in zip(data,ys)):
                         raise RuntimeError("Line y data differs from the mapped values")
                 for pos,point in enumerate(g["points"]):
                     point["display_slot"]=pos

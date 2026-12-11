@@ -35,3 +35,7 @@ description: Derive and edit editable source-linked scientific schematics; disti
 - 用真实输入填充 /app/work/plan.json。每个证据引用是对象 {"path":"相对 /input 的真实路径","locator":"定位","quote":"需要时给一段短引文"}。路径可核实，PDF 用页号并加图号/表号，文本用行或节，表格用工作表和行列。逐项校验图中科学关系、数值与讲述主张，文件可打开只是前提。
 - 正式的 /app/output/result.json 采用 case.json 中原始 case_id 和 output_contract。脚本写基础字段和可验证事实。读取实际 output_contract 逐字段核查键名、类型和相对路径。专用字段可放入 plan 的 contract_values 后重跑。若界面契约更具体，以题给字段为准补写。保留有效证据、诊断、改动记录和不确定项。
 - 打开每页或每幅最终预览。修复有证据、方向、尺寸、文字溢出、分辨率或版式问题的部分。脚本给出的配置和尺寸检查要与实际文件核对。材料缺失、语义不确定和运行失败分别记录。若某工具缺席，保留真实生成的源文件，检查环境提供的等价渲染器。只在运行环境允许时安装缺失依赖。
+
+## 复杂输入的处理
+
+连线遇到无关图元时自动改走空白通道，保持原起点、终点和关系符号。`figure-map.json` 提供实际路由状态。需要精确端口时仅依据材料设置边的 `source_port`、`target_port`，可选 top、right、bottom、left。实际预览仍须核对边和标签。

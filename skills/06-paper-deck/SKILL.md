@@ -38,3 +38,7 @@ inspect 使用给定的实际文件名。build 计划包含可选 template、固
 - 打开每页或每幅最终预览。修复有证据、方向、尺寸、文字溢出、分辨率或版式问题的部分。脚本给出的配置和尺寸检查要与实际文件核对。材料缺失、语义不确定和运行失败分别记录。若某工具缺席，保留真实生成的源文件，检查环境提供的等价渲染器。只在运行环境允许时安装缺失依赖。
 
 原论文表格可放在页的 table 或 tables。用 headers、rows、refs 和可选 cell_sources 输出真正可编辑的表格，行列用一基索引。
+
+## 复杂输入的处理
+
+需要展示论文原数据时，可在页的 `chart` 中提供 `kind`、`categories`、`category_label`、`value_label`、`refs` 及 `series`。每条 series 用 `name`、`values`，可以含 `point_refs` 精确绑定每个原值。`kind` 可选 column、bar、line。多图可设 `visual_layout: wide`，给结果图留出足够版面。
