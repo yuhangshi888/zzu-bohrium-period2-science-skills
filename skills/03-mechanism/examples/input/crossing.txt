@@ -1,0 +1,1 @@
+In this synthetic source A to D is activation and B to C is inhibition.

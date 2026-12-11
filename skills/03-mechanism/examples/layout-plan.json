@@ -1,0 +1,71 @@
+{
+  "title": "Source relationship check",
+  "nodes": [
+    {
+      "id": "a",
+      "label": "A",
+      "refs": [
+        {
+          "path": "crossing.txt",
+          "locator": "line 1"
+        }
+      ]
+    },
+    {
+      "id": "b",
+      "label": "B",
+      "refs": [
+        {
+          "path": "crossing.txt",
+          "locator": "line 1"
+        }
+      ]
+    },
+    {
+      "id": "c",
+      "label": "C",
+      "refs": [
+        {
+          "path": "crossing.txt",
+          "locator": "line 1"
+        }
+      ]
+    },
+    {
+      "id": "d",
+      "label": "D",
+      "refs": [
+        {
+          "path": "crossing.txt",
+          "locator": "line 1"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "a",
+      "target": "d",
+      "kind": "activation",
+      "refs": [
+        {
+          "path": "crossing.txt",
+          "locator": "line 1"
+        }
+      ]
+    },
+    {
+      "id": "e2",
+      "source": "b",
+      "target": "c",
+      "kind": "inhibition",
+      "refs": [
+        {
+          "path": "crossing.txt",
+          "locator": "line 1"
+        }
+      ]
+    }
+  ]
+}

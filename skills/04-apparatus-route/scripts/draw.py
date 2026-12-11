@@ -354,6 +354,9 @@ def graph(plan, mode, recorder):
     by_band = {key: defaultdict(list) for key in groups}
     for token, node in nodes.items():
         by_band[node["group"]][rank[token]].append(token)
+    from graph_order import reduce_crossings
+    layout_diagnostics=reduce_crossings(by_band,rank,edges,preserve=bool(plan.get("preserve_order")),
+                                        pinned=[k for k,n in nodes.items() if n.get("lock_order")])
     node_width = 208
     node_heights = {}
     for key, node in nodes.items():
@@ -435,6 +438,7 @@ def graph(plan, mode, recorder):
         words(annotation_layer, translations.get(kind, default), x+44, y+5, size=14, max_width=148)
     record = {
         "kind": mode, "node_count": len(nodes), "edge_count": len(edges),
+        "automatic_order":layout_diagnostics,
         "layout": {k: {"column": rank[k], "compartment": n["group"], "bounds": list(boxes[k])}
                    for k,n in nodes.items()},
         "semantic_legend": {kind: translations.get(kind, EDGES[kind][3]) for kind in relation_kinds},

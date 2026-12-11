@@ -50,3 +50,7 @@ description: Derive and edit editable source-linked scientific schematics; disti
 ## 复杂输入的处理
 
 连线遇到无关图元时自动改走空白通道，保持原起点、终点和关系符号。`figure-map.json` 提供实际路由状态。需要精确端口时仅依据材料设置边的 `source_port`、`target_port`，可选 top、right、bottom、left。实际预览仍须核对边和标签。
+
+## 避免交叉并保留图的原意
+
+自动排版只在同一区室、同一列内交换相邻节点。连接方向、关系含义、原始来源、分区、列和端口都不改变。若材料对顺序有明确规定，用 preserve_order:true 保持全部顺序，也可在个别节点加 lock_order:true。figure-map.json 记录调整前后可能交叉的端点对。最终请打开实际 SVG 或 PDF 核对交叉与标注。

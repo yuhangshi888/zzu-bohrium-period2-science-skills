@@ -50,3 +50,7 @@ description: Construct a source-evidenced editable biological pathway and distin
 ## 复杂输入的处理
 
 按区室和实体安排通路时，关系线会绕开无关节点，保持激活或抑制对应的原先方向和符号。只有原文支持时才指定 `source_port` 和 `target_port`，并检查路由与生物区室的语义一致。
+
+## 避免交叉并保留图的原意
+
+自动排版只在同一区室、同一列内交换相邻节点。连接方向、关系含义、原始来源、分区、列和端口都不改变。若材料对顺序有明确规定，用 preserve_order:true 保持全部顺序，也可在个别节点加 lock_order:true。figure-map.json 记录调整前后可能交叉的端点对。最终请打开实际 SVG 或 PDF 核对交叉与标注。
