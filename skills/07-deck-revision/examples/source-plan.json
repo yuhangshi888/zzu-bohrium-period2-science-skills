@@ -1,0 +1,23 @@
+{
+  "start_deck": "starter.pptx",
+  "expected_slides": 2,
+  "edits": [
+    {
+      "slide": 2,
+      "op": "replace_text",
+      "old": "value: 12 cm",
+      "new": "value: 13 cm",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 12",
+          "quote": "13 cm"
+        }
+      ],
+      "selector": {
+        "shape_name": "Content Placeholder 2",
+        "old_text": "Calibration value: 12 cm at station A."
+      }
+    }
+  ]
+}

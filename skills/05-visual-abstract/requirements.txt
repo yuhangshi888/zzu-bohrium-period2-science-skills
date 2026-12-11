@@ -3,3 +3,6 @@
 Pillow>=9.2
 # PDF raster fallback when Poppler is unavailable.
 pypdfium2>=4
+pypdf>=4
+# Needed only for direct XLSX sources.
+openpyxl>=3.1

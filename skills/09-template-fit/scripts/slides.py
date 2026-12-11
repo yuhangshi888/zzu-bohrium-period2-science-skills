@@ -657,6 +657,10 @@ def execute(plan, root, out, mode):
                 migrated=migrate_deck(source,template,temporary,plan)
                 pres=Presentation(str(temporary))
                 fit_migrated(pres,Presentation(str(source)),migrated,plan,audit)
+                if plan.get("fit_assets_to_template",False):
+                    from template_assets import fit_template_assets
+                    for slide,record in zip(pres.slides,migrated):
+                        fit_template_assets(slide,record,pres,audit)
             else:
                 pres=Presentation(str(source))
             changes,updated=update_content(pres,plan,root,recorder)

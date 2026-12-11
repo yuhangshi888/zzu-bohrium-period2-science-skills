@@ -1,0 +1,114 @@
+{
+  "title": "A bench test of wavelength-dependent optical loss",
+  "panels": [
+    {
+      "id": "issue",
+      "role": "question",
+      "title": "Measure bench loss",
+      "claim": "Probe station-specific loss at two reference wavelengths.",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 3"
+        }
+      ]
+    },
+    {
+      "id": "method",
+      "role": "method",
+      "title": "Disperse then record",
+      "claim": "Prism sends the dispersed light to the detector.",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 1"
+        }
+      ],
+      "source_image": {
+        "path": "paper.pdf",
+        "page": 1,
+        "box": [
+          0.15,
+          0.49,
+          0.82,
+          0.86
+        ],
+        "refs": [
+          {
+            "path": "paper.pdf",
+            "locator": "page 1",
+            "quote": "Fig. 1."
+          }
+        ],
+        "caption": "Fig. 1. Crop from the synthetic source note."
+      }
+    },
+    {
+      "id": "data",
+      "role": "result",
+      "title": "Lowest observed loss",
+      "claim": "Station A has lower recorded loss in this bench run.",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 4"
+        }
+      ],
+      "metric": {
+        "unit": "dB",
+        "context": "Station A at 520 nm",
+        "source_cell": {
+          "table": "measurements.csv",
+          "where": {
+            "station": "A",
+            "wavelength_nm": "520"
+          },
+          "value": "loss_db"
+        }
+      },
+      "comparison": {
+        "label": "Measured loss at 520 nm",
+        "unit": "dB",
+        "values": [
+          {
+            "label": "Station A",
+            "source_cell": {
+              "table": "measurements.csv",
+              "where": {
+                "station": "A",
+                "wavelength_nm": "520"
+              },
+              "value": "loss_db"
+            }
+          },
+          {
+            "label": "Station B",
+            "source_cell": {
+              "table": "measurements.csv",
+              "where": {
+                "station": "B",
+                "wavelength_nm": "520"
+              },
+              "value": "loss_db"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "scope",
+      "role": "boundary",
+      "title": "Bench-only scope",
+      "claim": "No outdoor-performance claim follows from this test.",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 5"
+        }
+      ]
+    }
+  ],
+  "columns": 2,
+  "width_mm": 185,
+  "height_mm": 165
+}

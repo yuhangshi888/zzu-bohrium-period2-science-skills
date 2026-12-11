@@ -1,0 +1,4 @@
+id,label,group,group_label,kind
+a,Inlet,primary,Source,source
+b,Measurement cell,primary,Source,component
+c,Data recorder,readout,Readout,readout

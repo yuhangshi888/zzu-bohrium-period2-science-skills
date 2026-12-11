@@ -360,8 +360,10 @@ def comparison_bars(parent, panel_id, data, x, y, width, recorder):
     if not 2 <= len(bars) <= 5 or not str(data.get("unit","")).strip():
         raise ValueError("Comparison graphic needs 2–5 original observations in a stated common unit")
     values = [numeric(item["value"],"comparison value") for item in bars]
-    if min(values)<0 or max(values)<=0:
-        raise ValueError("Mini comparison bars require a meaningful common zero and positive span")
+    lo,hi=min(0,min(values)),max(0,max(values))
+    span=hi-lo or 1
+    normalized=lambda value: x + width*(value-lo)/span
+    zero=normalized(0)
     total,title_lines,geometry=comparison_height(data,width)
     if title_lines:
         words(parent,data["label"],x,y+8,size=12,weight=700,max_width=width)
@@ -374,9 +376,14 @@ def comparison_bars(parent, panel_id, data, x, y, width, recorder):
         words(group,display,x+width,line,size=12,weight=700,anchor="end",max_width=width*.38)
         bar_y=line+row_height-22
         element(group,"rect",x=x,y=bar_y,width=width,height=5,rx=2.5,fill="#D7E6EA")
-        if value>0:
-            element(group,"rect",x=x,y=bar_y,width=round(width*value/max(values),3),
-                    height=5,rx=2.5,fill=TEAL if index==0 else SLATE)
+        position=normalized(value)
+        if value:
+            element(group,"rect",x=min(zero,position),y=bar_y,width=abs(zero-position),
+                    height=5,rx=2.5,fill=GOLD if value<0 else TEAL if index==0 else SLATE)
+        else:
+            element(group,"circle",cx=zero,cy=bar_y+2.5,r=2.5,fill=SLATE)
+        if lo<0:
+            element(group,"path",d=f"M{zero} {bar_y-3} v11",stroke=SUBTLE,stroke_width=1)
         line+=row_height
     return total
 

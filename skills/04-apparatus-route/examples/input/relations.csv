@@ -1,0 +1,3 @@
+id,source,target,kind,label,source_port,target_port
+e1,a,b,flow,fluid,right,left
+e2,b,c,information,voltage,,

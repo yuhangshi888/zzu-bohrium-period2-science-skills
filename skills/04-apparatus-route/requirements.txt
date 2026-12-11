@@ -1,1 +1,3 @@
 # The core SVG generator uses the Python standard library.
+# Needed only for direct XLSX sources.
+openpyxl>=3.1

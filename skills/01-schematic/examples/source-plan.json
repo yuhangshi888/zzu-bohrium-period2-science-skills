@@ -1,0 +1,7 @@
+{
+  "title": "Readout schematic",
+  "graph_ledger": {
+    "nodes": "entities.csv",
+    "edges": "relations.csv"
+  }
+}

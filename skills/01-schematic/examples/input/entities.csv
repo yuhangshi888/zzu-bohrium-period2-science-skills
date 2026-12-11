@@ -1,0 +1,4 @@
+id,label,group,group_label,kind
+a,Material,primary,Source,source
+b,Instrument,primary,Source,component
+c,Recorded response,readout,Readout,readout

@@ -19,3 +19,17 @@
 ## 修订后的复测
 
 自编三节点案例中，原曲线经过无关中间节点。新版可编辑路径绕过该节点，保留起终点、方向标记和原始来源。
+
+## 从原始实体与关系列表直接出图
+
+有实体表和关系表时，计划含 title 和 graph_ledger，例如 {"nodes":"entities.csv","edges":"relations.csv"}。实体列为 id、label，可选 group、group_label、kind、detail。关系列为 id、source、target、kind，可选 label、certainty 与双方端口。各实体和关系的证据自动指向原文件实际行。输入是论文文字时继续按下文建立逐个元素的显式证据。打开 figure.svg 逐条确认方向和图例，再核对 figure-map.json。
+
+## 自编材料的同输入对照
+
+保留前版与重做版的原例并在相同本地工具下运行。重做版保留前版可用结果。
+
+新增能力的成品检查通过。参见 examples/SOURCE-EXAMPLE.md 的实际复跑命令。
+
+直接使用同一个新增来源计划时，前版无法生成该计划要求的完整来源绑定成果。
+
+该对照只涉及自编材料、真实导出和可核查源对象。正式案例与平台基础 Agent 对照由平台运行。

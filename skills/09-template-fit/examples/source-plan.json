@@ -1,0 +1,8 @@
+{
+  "start_deck": "charted.pptx",
+  "template": "chart-template.pptx",
+  "inherit_slide_background": true,
+  "expected_slides": 2,
+  "auto_map": true,
+  "fit_assets_to_template": true
+}

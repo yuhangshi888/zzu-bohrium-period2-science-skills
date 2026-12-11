@@ -1,0 +1,4 @@
+id,label,group,group_label,kind
+a,Factor A,primary,Source,source
+b,Signal B,primary,Source,component
+c,Reporter C,readout,Readout,readout
