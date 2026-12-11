@@ -11,6 +11,8 @@ description: Migrate an existing editable deck to a real PPTX/POTX master and la
 
 对于已有真实起始稿和目标模板，先检查各页内容与目标母版。确认允许自动匹配后用 auto_map:true，以实际图表、表格、图片和标题适配目标模板内存在的布局。明确指定的 slide_layouts 有优先权。任务允许移位时可加 fit_assets_to_template:true，把图表或图片等比放进匹配且空闲的专用占位区域。导出后验证模板母版、原图和可编辑图表、页级来源、讲稿和版心。对于特殊封面、横竖屏和占位继承，查看逐页实际渲染。
 
+如任务允许在迁移时调整字号，计划可设置 `fit_text_to_template` 为 `true`，或指定 `minimum_body_pt`、`minimum_title_pt` 和待处理的 `slides`。先从实际 PDF 定位每个标题与正文占位框的文字。只修超框且能唯一定位的文本。优先将目标占位框的同一边界显式写入页面，保留其母版关系。仍超框时只在字号下限内调整已有的显式字号。每次修复都须通过重渲染。未通过就恢复，保留原因供逐页检查。`deck-audit.json` 的 `rendered_text_fit` 保存前后实测坐标。人工复核图表、字号和无文字层的页面。
+
     python3 /skills/weekly-skill/scripts/studio.py run /app/work/plan.json
 
 命令支持 --input-root、--compiled、--output。输入表头未知时先用 table-index 查看真实标题和物理行。输出 result.json 前核对题目原始 output_contract；必要时补充 plan.contract_values。

@@ -10,3 +10,9 @@ Skill 入口为 SKILL.md。使用 Python 3.9+，读取平台题面和实际材�
     python3 scripts/slides.py adapt examples/plan.json --input-root examples/input --out example-result
 
 预期结果目录含 result.json、与题目相应的可编辑文件、来源索引和预览。失败诊断见 result.json 的 uncertainties 或脚本日志。示例只展示接口和验证方式。平台成绩取决于组织方实际跑例。
+
+## 实际渲染下的文字适配
+
+在题目允许的范围内，为已有幻灯片适配目标母版时可设 `fit_text_to_template` 为 `true`。默认字号下限为正文 18 pt、标题 24 pt。具体任务有硬性要求时，可传入对象，例如 `{"minimum_body_pt": 20, "minimum_title_pt": 26, "slides": [2, 4]}`。采用当前 LO 渲染器，再使用 PDFium 或 Poppler 读取 PDF 的可见文字坐标。找不到唯一文字、继承样式无法调整或最小字号仍超出时会留下记录并保持原值，供人工复核。
+
+可独立运行 `examples/TEXT-FIT.md` 的自编对照。

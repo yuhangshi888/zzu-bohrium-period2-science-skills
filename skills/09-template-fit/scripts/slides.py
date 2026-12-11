@@ -640,6 +640,7 @@ def execute(plan, root, out, mode):
     updated=set()
     plan_records=[]
     changes=[]
+    text_fit=[]
     output=out/"presentation.pptx"
     before=None
     with TemporaryDirectory(prefix="zzu-deck-") as directory:
@@ -666,6 +667,13 @@ def execute(plan, root, out, mode):
             changes,updated=update_content(pres,plan,root,recorder)
             if mode=="edit" and not changes:
                 raise ValueError("Supply the requested operations for the starting deck")
+            fit_spec=plan.get("fit_text_to_template")
+            if mode=="adapt" and fit_spec is not None and fit_spec is not False:
+                from template_text_fit import fit_rendered_text
+                try:
+                    text_fit=fit_rendered_text(pres,scratch,fit_spec)
+                except (ImportError,OSError,RuntimeError) as error:
+                    audit.append(f"Rendered text fit unavailable: {error}")
             for i, item in enumerate(plan.get("evidence_pages",[]),1):
                 plan_records.append(slide_record(int(item.get("slide",i)),item,recorder))
             pres.save(output)
@@ -755,6 +763,14 @@ def execute(plan, root, out, mode):
             audit.append(f"Inspect page rendering or font fallback for titles on pages {titles}")
     except (RuntimeError,OSError,ValueError,ImportError) as error:
         audit.append(f"Editable PPTX saved. Preview failed: {error}")
+    if text_fit:
+        meta["rendered_text_fit"]=text_fit
+        if rendered:
+            from template_text_fit import final_text_check
+            try:
+                audit.extend(final_text_check(pres,pdf,text_fit))
+            except (ImportError,OSError,ValueError,RuntimeError) as error:
+                audit.append(f"Final rendered text fit audit unavailable: {error}")
     meta["render"]=rendered
     meta["review"]=audit
     save_json(out/"deck-audit.json",meta)

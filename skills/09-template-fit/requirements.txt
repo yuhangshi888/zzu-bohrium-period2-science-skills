@@ -1,4 +1,6 @@
 python-pptx>=1.0,<2
 lxml>=4.9
 Pillow>=9.2
+# Optional for glyph geometry if the environment has no Poppler pdftotext.
+# pypdfium2>=4
 # reportlab is used by the synthetic fixture generator only.
