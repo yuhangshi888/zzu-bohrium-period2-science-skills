@@ -1,0 +1,90 @@
+{
+  "title": "A bench test of wavelength-dependent optical loss",
+  "panels": [
+    {
+      "id": "issue",
+      "role": "question",
+      "title": "Measure bench loss",
+      "claim": "Probe station-specific loss at two reference wavelengths.",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 3"
+        }
+      ]
+    },
+    {
+      "id": "method",
+      "role": "method",
+      "title": "Disperse then record",
+      "claim": "Prism sends the dispersed light to the detector.",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 1"
+        }
+      ]
+    },
+    {
+      "id": "data",
+      "role": "result",
+      "title": "Lowest observed loss",
+      "claim": "Station A has lower recorded loss in this bench run.",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 4"
+        }
+      ],
+      "metric": {
+        "display": "1.1 dB",
+        "context": "Station A at 520 nm",
+        "refs": [
+          {
+            "path": "measurements.csv",
+            "locator": "line 3",
+            "quote": "A,520,1.1,0.1"
+          }
+        ]
+      },
+      "comparison": {
+        "label": "Measured loss at 520 nm",
+        "unit": "dB",
+        "values": [
+          {
+            "label": "Station A",
+            "value": 1.1,
+            "refs": [
+              {
+                "path": "measurements.csv",
+                "locator": "line 3"
+              }
+            ]
+          },
+          {
+            "label": "Station B",
+            "value": 1.8,
+            "refs": [
+              {
+                "path": "measurements.csv",
+                "locator": "line 5"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scope",
+      "role": "boundary",
+      "title": "Bench-only scope",
+      "claim": "No outdoor-performance claim follows from this test.",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 5"
+        }
+      ]
+    }
+  ]
+}

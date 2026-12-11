@@ -1,0 +1,6 @@
+{
+  "start_deck": "starter.pptx",
+  "template": "target-template.pptx",
+  "inherit_slide_background": true,
+  "expected_slides": 2
+}

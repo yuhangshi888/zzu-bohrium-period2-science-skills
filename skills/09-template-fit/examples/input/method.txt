@@ -1,0 +1,12 @@
+A prism disperses the incident beam toward the sensor.
+The control board receives the recorded sensor signal.
+The laboratory simulation uses two reference wavelengths.
+Loss is lower at station A under this single bench configuration.
+The result does not establish outdoor performance.
+An educational pathway has a ligand, a membrane receptor and a cytosolic adaptor.
+Ligand binding activates the receptor. The receptor recruits the adaptor.
+The adaptor inhibits the reporter. The reporter remains cytosolic.
+The dry-air inlet leads to the optical cell. The cell exhausts through a filter.
+A tapping point sends a pressure signal to the controller.
+The route is baseline calibration, acquisition, then residual checking.
+Calibration value: 13 cm at station A.

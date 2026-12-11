@@ -1,0 +1,20 @@
+{
+  "start_deck": "starter.pptx",
+  "expected_slides": 2,
+  "edits": [
+    {
+      "slide": 2,
+      "shape_id": 3,
+      "op": "replace_text",
+      "old": "value: 12 cm",
+      "new": "value: 13 cm",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 12",
+          "quote": "13 cm"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,111 @@
+{
+  "template": "target-template.pptx",
+  "audience": "Researchers outside laboratory optics",
+  "expected_slides": 3,
+  "duration_seconds": 180,
+  "goal": "Explain what the loss comparison establishes",
+  "slides": [
+    {
+      "title": "A bench comparison of prism loss",
+      "role": "title",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 3"
+        }
+      ],
+      "claim": "Two reference wavelengths anchor the comparison.",
+      "notes": {
+        "explain": "Name the two stations and separate optical loss from detector sensitivity.",
+        "transition": "Use the apparatus view to motivate the link to recorded loss."
+      }
+    },
+    {
+      "title": "The prism separates the incident beam",
+      "role": "method",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 1"
+        }
+      ],
+      "bullets": [
+        {
+          "text": "A sensor collects the dispersed beam.",
+          "refs": [
+            {
+              "path": "method.txt",
+              "locator": "line 1"
+            }
+          ]
+        },
+        {
+          "text": "The board records the sensor signal.",
+          "refs": [
+            {
+              "path": "method.txt",
+              "locator": "line 2"
+            }
+          ]
+        }
+      ],
+      "figure": {
+        "path": "paper.pdf",
+        "page": 1,
+        "box": [
+          0.15,
+          0.49,
+          0.82,
+          0.86
+        ],
+        "caption": "Fig. 1. Source paper crop.",
+        "refs": [
+          {
+            "path": "paper.pdf",
+            "locator": "page 1",
+            "quote": "Fig. 1."
+          }
+        ]
+      },
+      "notes": {
+        "explain": "Trace the left-to-right path before pointing to the data.",
+        "emphasis": "Identify the original figure crop at page 1."
+      }
+    },
+    {
+      "title": "Station A shows lower loss here",
+      "role": "results",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 4"
+        }
+      ],
+      "bullets": [
+        {
+          "text": "At 450 nm, A recorded 1.4 dB.",
+          "refs": [
+            {
+              "path": "paper.pdf",
+              "locator": "page 1",
+              "quote": "1.4 dB"
+            }
+          ]
+        },
+        {
+          "text": "Outdoor performance is untested.",
+          "refs": [
+            {
+              "path": "method.txt",
+              "locator": "line 5"
+            }
+          ]
+        }
+      ],
+      "notes": {
+        "explain": "Link the observation to one configuration.",
+        "answer": "This study cannot make an outdoor comparison."
+      }
+    }
+  ]
+}

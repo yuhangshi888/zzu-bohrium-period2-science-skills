@@ -1,0 +1,114 @@
+{
+  "title": "Ligand-to-reporter control",
+  "groups": [
+    {
+      "id": "outside",
+      "label": "Extracellular"
+    },
+    {
+      "id": "membrane",
+      "label": "Membrane"
+    },
+    {
+      "id": "cyto",
+      "label": "Cytosol"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ligand",
+      "label": "Ligand",
+      "group": "outside",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 6"
+        }
+      ]
+    },
+    {
+      "id": "receptor",
+      "label": "Receptor",
+      "group": "membrane",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 6"
+        }
+      ]
+    },
+    {
+      "id": "adaptor",
+      "label": "Adaptor",
+      "group": "cyto",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 6"
+        }
+      ]
+    },
+    {
+      "id": "reporter",
+      "label": "Reporter",
+      "group": "cyto",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 8"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "bind",
+      "source": "ligand",
+      "target": "receptor",
+      "kind": "binding",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 7"
+        }
+      ]
+    },
+    {
+      "id": "active",
+      "source": "ligand",
+      "target": "receptor",
+      "kind": "activation",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 7"
+        }
+      ]
+    },
+    {
+      "id": "recruit",
+      "source": "receptor",
+      "target": "adaptor",
+      "kind": "activation",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 7"
+        }
+      ],
+      "label": "recruits"
+    },
+    {
+      "id": "block",
+      "source": "adaptor",
+      "target": "reporter",
+      "kind": "inhibition",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 8"
+        }
+      ]
+    }
+  ]
+}

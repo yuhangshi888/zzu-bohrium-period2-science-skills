@@ -1,0 +1,26 @@
+{
+  "case_id": "LOCAL-SYNTHETIC-OPTICS",
+  "output_contract": {
+    "type": "object",
+    "required": [
+      "case_id",
+      "artifacts",
+      "source_refs",
+      "checks"
+    ],
+    "properties": {
+      "source_refs": {
+        "type": "array"
+      },
+      "artifacts": {
+        "type": "object"
+      },
+      "case_id": {
+        "type": "string"
+      },
+      "checks": {
+        "type": "object"
+      }
+    }
+  }
+}

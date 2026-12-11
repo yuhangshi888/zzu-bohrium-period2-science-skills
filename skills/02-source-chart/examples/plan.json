@@ -1,0 +1,38 @@
+{
+  "figure_title": "Optical loss by station",
+  "kind": "line",
+  "source": {
+    "path": "measurements.csv"
+  },
+  "x": "wavelength_nm",
+  "x_label": "Wavelength (nm)",
+  "y_label": "Loss (dB)",
+  "x_ticks": [
+    450,
+    520
+  ],
+  "series": [
+    {
+      "label": "Station A",
+      "y": "loss_db",
+      "where": {
+        "station": "A"
+      },
+      "error": {
+        "column": "sd_db",
+        "kind": "reported standard deviation"
+      }
+    },
+    {
+      "label": "Station B",
+      "y": "loss_db",
+      "where": {
+        "station": "B"
+      },
+      "error": {
+        "column": "sd_db",
+        "kind": "reported standard deviation"
+      }
+    }
+  ]
+}
