@@ -16,3 +16,8 @@ Skill 入口为 SKILL.md。使用 Python 3.9+，读取平台题面和实际材�
 在题目允许的范围内，为已有幻灯片适配目标母版时可设 `fit_text_to_template` 为 `true`。默认字号下限为正文 18 pt、标题 24 pt。具体任务有硬性要求时，可传入对象，例如 `{"minimum_body_pt": 20, "minimum_title_pt": 26, "slides": [2, 4]}`。采用当前 LO 渲染器，再使用 PDFium 或 Poppler 读取 PDF 的可见文字坐标。找不到唯一文字、继承样式无法调整或最小字号仍超出时会留下记录并保持原值，供人工复核。
 
 可独立运行 `examples/TEXT-FIT.md` 的自编对照。
+
+
+## 真正运行一个新案例
+
+按 [执行入口](SKILL.md) 读题与原始材料。案例路径可通过 `--input-root` 指定，计划和中间结果用 `--work`，最终成品用 `--output`。完整参数在 [参考手册](REFERENCE.md)。机器核验报告的范围和必须人工核查的内容都写在报告中。
