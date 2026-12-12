@@ -1,0 +1,153 @@
+{
+  "template": "target-template.pptx",
+  "audience": "Researchers outside laboratory optics",
+  "expected_slides": 3,
+  "duration_seconds": 180,
+  "goal": "Explain what the loss comparison establishes",
+  "slides": [
+    {
+      "title": "Does optical loss differ between stations on this bench?",
+      "role": "title",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 3"
+        }
+      ],
+      "claim": "Two reference wavelengths anchor the comparison.",
+      "notes": {
+        "explain": "Name the two stations and separate optical loss from detector sensitivity.",
+        "transition": "Use the apparatus view to motivate the link to recorded loss."
+      }
+    },
+    {
+      "title": "The prism separates the incident beam",
+      "role": "method",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 1"
+        }
+      ],
+      "bullets": [
+        {
+          "text": "A sensor collects the dispersed beam.",
+          "refs": [
+            {
+              "path": "method.txt",
+              "locator": "line 1"
+            }
+          ]
+        },
+        {
+          "text": "The board records the sensor signal.",
+          "refs": [
+            {
+              "path": "method.txt",
+              "locator": "line 2"
+            }
+          ]
+        }
+      ],
+      "figure": {
+        "path": "paper.pdf",
+        "page": 1,
+        "box": [
+          0.15,
+          0.49,
+          0.82,
+          0.86
+        ],
+        "caption": "Fig. 1. Source paper crop.",
+        "refs": [
+          {
+            "path": "paper.pdf",
+            "locator": "page 1",
+            "quote": "Fig. 1."
+          }
+        ]
+      },
+      "notes": {
+        "explain": "Trace the left-to-right path before pointing to the data.",
+        "emphasis": "Identify the original figure crop at page 1."
+      }
+    },
+    {
+      "title": "Station A shows lower loss at both test wavelengths",
+      "role": "results",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 4"
+        },
+        {
+          "path": "method.txt",
+          "locator": "line 5"
+        }
+      ],
+      "bullets": [],
+      "notes": {
+        "explain": "At 450 nm, compare 1.4 with 2.1 dB. At 520 nm, compare 1.1 with 1.8 dB. Both comparisons describe the same apparatus.",
+        "answer": "This study cannot make an outdoor comparison."
+      },
+      "claim": "Station A shows lower loss at both test wavelengths",
+      "visual_layout": "wide",
+      "chart": {
+        "kind": "line",
+        "categories": [
+          "450",
+          "520"
+        ],
+        "category_label": "Wavelength (nm)",
+        "value_label": "Loss (dB)",
+        "series": [
+          {
+            "name": "Site A",
+            "source_cells": [
+              {
+                "table": "measurements.csv",
+                "where": {
+                  "station": "A",
+                  "wavelength_nm": "450"
+                },
+                "value": "loss_db"
+              },
+              {
+                "table": "measurements.csv",
+                "where": {
+                  "station": "A",
+                  "wavelength_nm": "520"
+                },
+                "value": "loss_db"
+              }
+            ]
+          },
+          {
+            "name": "Site B",
+            "source_cells": [
+              {
+                "table": "measurements.csv",
+                "where": {
+                  "station": "B",
+                  "wavelength_nm": "450"
+                },
+                "value": "loss_db"
+              },
+              {
+                "table": "measurements.csv",
+                "where": {
+                  "station": "B",
+                  "wavelength_nm": "520"
+                },
+                "value": "loss_db"
+              }
+            ]
+          }
+        ],
+        "point_labels": true,
+        "category_field": "wavelength_nm"
+      },
+      "limits": "Single bench configuration. Outdoor performance was not tested."
+    }
+  ]
+}

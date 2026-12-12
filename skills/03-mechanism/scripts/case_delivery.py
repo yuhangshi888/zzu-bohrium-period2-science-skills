@@ -414,6 +414,17 @@ def svg_checks(path, out):
                 errors.append(f"Inhibition {ident} lacks the inhibition marker")
             if el.get("data-source") != f"node-{relation.get('source')}" or el.get("data-target") != f"node-{relation.get('target')}":
                 errors.append(f"Published relation {ident} disagrees with mapped endpoints")
+        by_id = {el.get("id"): el for el in elems if el.get("id")}
+        for node, entity_type in obj(fmap.get("entity_encoding")).items():
+            drawing, legend = by_id.get("node-"+node), by_id.get("entity-legend-"+entity_type)
+            if drawing is None or drawing.get("data-entity-type") != entity_type or legend is None:
+                errors.append(f"Editable entity type or visible legend is missing for {node}")
+        for node, measurement in obj(fmap.get("measurements")).items():
+            drawing = by_id.get("node-"+node)
+            if drawing is None or drawing.get("data-measurement") != str(measurement["value"]) or drawing.get("data-unit") != measurement["unit"]:
+                errors.append(f"Published data badge differs from its recorded source for {node}")
+        counts["typed_biological_entities"] = len(obj(fmap.get("entity_encoding")))
+        counts["published_source_measurements"] = len(obj(fmap.get("measurements")))
         counts["mapped_relations"] = len(arr(fmap.get("relations")))
         counts["mapped_abstract_panels"] = len(arr(fmap.get("layout_boxes")))
     if (out / "chart-map.json").is_file():

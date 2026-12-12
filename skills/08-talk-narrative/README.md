@@ -15,3 +15,15 @@ Skill 入口为 SKILL.md。使用 Python 3.9+，读取平台题面和实际材�
 ## 真正运行一个新案例
 
 按 [执行入口](SKILL.md) 读题与原始材料。案例路径可通过 `--input-root` 指定，计划和中间结果用 `--work`，最终成品用 `--output`。完整参数在 [参考手册](REFERENCE.md)。机器核验报告的范围和必须人工核查的内容都写在报告中。
+
+## 本版示例与复核
+
+在可写的示例副本内运行下列命令。依赖见 requirements.txt。示例附件生成需要 reportlab 或 python-pptx，全程使用自编材料。
+
+```sh
+python3 examples/make_assets.py
+python3 scripts/case_delivery.py start --input-root examples/input --work example-work
+python3 scripts/case_delivery.py build examples/focus-plan.json --input-root examples/input --work example-work --output example-output --mode build
+```
+
+示例输出见 example-output 内的 result.json 和 presentation.pptx，同目录有真实预览与来源索引。三分钟自编汇报的开场长稿超过 25 秒上限，选用保留限制条件的短稿。三页分配 19、45、84 秒，预留 32 秒。删除备用短稿会拒绝超时方案。最后一页原生备注包含注明出处的备答。

@@ -176,6 +176,44 @@ def seconds_per_slide(items, total):
     return fixed
 
 
+def visual_sources(spec):
+    """Keep figure, table, chart-point and claim evidence in first-use order."""
+    import re
+    seen={}
+    def collect(obj):
+        if isinstance(obj,list):
+            for entry in obj:collect(entry)
+        if isinstance(obj,dict):
+            if "path" in obj and "locator" in obj:
+                loc=source_url(obj)
+                text=str(obj.get("quote",""))
+                tag=re.search(r"(?:Fig(?:ure)?[.]?|Table|图|表)\s*[A-Za-z]?\d+(?:[a-zA-Z])?",text,re.I)
+                seen.setdefault(loc,loc+(" "+tag[0] if tag else ""))
+            else:
+                for k,v in obj.items():
+                    if k not in {"actual","notes"}:collect(v)
+    for key in ["figure","figures","table","tables","chart","charts","refs","bullets"]:collect(spec.get(key))
+    # Collapse only consecutive line numbers. Do not mislabel a noncontiguous range.
+    result=[]
+    lines=[]
+    def flush():
+        if not lines:return
+        base,first=lines[0]
+        last=lines[-1][1]
+        result.append(base+" "+str(first)+("–"+str(last) if first!=last else ""))
+        lines.clear()
+    for entry in seen.values():
+        row=re.fullmatch(r"(.+#line) (\d+)",entry)
+        if row:
+            base,n=row[1],int(row[2])
+            if lines and lines[-1]!=(base,n-1):flush()
+            lines.append((base,n))
+        else:
+            flush()
+            result.append(entry)
+    flush()
+    return result
+
 def notes_value(item, record, seconds):
     note = item.get("notes") or {}
     if isinstance(note,str):
@@ -188,8 +226,10 @@ def notes_value(item, record, seconds):
                        ("answer","Respond"),("limits","Scope")):
         if note.get(key):
             parts.append(f"{label} — {note[key]}")
-    if record["refs"]:
-        parts.append("Check — " + "  |  ".join(source_url(ref) for ref in record["refs"]))
+    if record.get("evidence_locations"):
+        parts.append("Check — " + "  |  ".join(record["evidence_locations"]))
+    if record.get("limits"):
+        parts.append("Boundary — "+str(record["limits"]))
     return "\n".join(parts)
 
 
@@ -354,6 +394,15 @@ def add_native_chart(slide,spec,box):
     frame=slide.shapes.add_chart(types[kind],*box,data)
     frame.name=spec.get("label","Editable source chart")
     chart=frame.chart
+    if spec.get("point_labels",False):
+        from pptx.enum.chart import XL_LABEL_POSITION
+        if len(all_values)>20:
+            raise ValueError("For dense charts choose a smaller set of values or omit point labels")
+        chart.plots[0].has_data_labels=True
+        labels=chart.plots[0].data_labels
+        labels.show_value=True
+        labels.font.size=Pt(11)
+        if kind=="line":labels.position=XL_LABEL_POSITION.ABOVE
     chart.has_legend=len(spec["series"])>1 or bool(spec.get("show_legend"))
     if chart.has_legend:
         chart.legend.position=XL_LEGEND_POSITION.BOTTOM
@@ -453,11 +502,20 @@ def build(pres, package, plan, root, recorder, temp, audit):
                     caption = text_at(slide,"Source figure caption",scaled(pres.slide_width,pres.slide_height,
                                       (x,top+box_h-.036,one,.071 if count==1 else .048)))
                     report_paragraphs(caption,[str(visual["caption"])],size=11,minimum=9,audit=audit)
-        if spec.get("source_footer") and record["refs"]:
-            strip = text_at(slide,"Evidence locator",
-                            scaled(pres.slide_width,pres.slide_height,(.071,.911,.85,.051)))
-            report_paragraphs(strip,[" · ".join(source_url(ref) for ref in record["refs"][:2])],
-                              size=10,minimum=9,audit=audit)
+        locations=visual_sources(spec)
+        record["evidence_locations"]=locations
+        if spec.get("source_footer",plan.get("source_footer",True)) and locations:
+            slot=scaled(pres.slide_width,pres.slide_height,(.071,.911,.85,.051))
+            if any(bounds(s) and overlap(bounds(s),slot)>0 for s in slide.shapes):
+                audit.append(f"Slide {i}: occupied footer area. Full references remain in speaker notes.")
+            else:
+                strip=text_at(slide,"Evidence locator",slot)
+                shown=[]
+                for loc in locations:
+                    if shown and label_units("   ·   ".join(shown+[loc]))>55:break
+                    shown.append(loc)
+                record["citation_footer"]="   ·   ".join(shown)
+                report_paragraphs(strip,[record["citation_footer"]],size=11,minimum=9,audit=audit)
         record["layout"]=selection
         record["notes"] = notes_value(spec,record,timing[i-1])
         if not spec.get("notes"):

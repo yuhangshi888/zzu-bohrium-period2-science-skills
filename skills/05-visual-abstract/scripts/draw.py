@@ -483,6 +483,34 @@ def abstract_figure(plan, recorder, root):
         card_w=320
         body,layouts=abstract_boxes(panels,card_w)
         dimensions=abstract_dimensions(plan,body,card_w,gap,row_gap)
+    ribbon=plan.get("composition")=="result-pair"
+    if ribbon:
+        roles=[p.get("role") for p in panels]
+        if (len(roles)!=4 or roles[:3]!=["question","method","result"]
+                or roles[-1] not in ("boundary","conclusion") or plan.get("columns",2)!=2
+                or any(p.get("next_relation") for p in panels)):
+            raise ValueError("Use question, method, result, boundary in the two-column result-pair composition without cross-row arrows")
+        def paired(card):
+            full=2*card+gap
+            heights,items=abstract_boxes(panels,card)
+            outer,expanded=abstract_boxes(panels,full)
+            for i in [0,3]:
+                heights[i]=157 if outer[i]==205 else outer[i]
+                items[i]=expanded[i]
+            w=full+52
+            top=88+max(0,len(wrap(plan["title"],(w-56)/32))-1)*41
+            rows=[heights[0],max(heights[1:3]),heights[3]]
+            foot=40+20*len(wrap(plan["takeaway"]["text"],(w-88)/17)) if plan.get("takeaway") else 0
+            h=top+sum(rows)+2*row_gap+foot+25
+            physical={a:numeric(plan[a+"_mm"],a+"_mm") for a in ["width","height"] if a+"_mm" in plan}
+            if len(physical)==1:
+                physical.setdefault("width",physical.get("height",0)*w/h)
+                physical.setdefault("height",physical["width"]*h/w)
+            scale=min(physical["width"]/w,physical["height"]/h) if physical else 1
+            size=(physical["width"]/scale,physical["height"]/scale) if physical else (w,h)
+            return scale,card,heights,items,(2,(w,h),size,top,rows,physical)
+        row_gap=22
+        _,card_w,body,layouts,dimensions=max((paired(n) for n in [340,380,420,460,500,540,580]),key=lambda row:row[0])
     columns,(inner_w,inner_h),(width,height),top,row_heights,physical=dimensions
     offset_x=(width-inner_w)/2
     offset_y=(height-inner_h)/2
@@ -501,7 +529,15 @@ def abstract_figure(plan, recorder, root):
         short=panels[index].get("role") in {"question","boundary","conclusion"} and body[index]<.7*full_height
         positions.append((offset_x+26+col*(card_w+gap),offset_y+top+sum(row_heights[:row])+row*row_gap,
                           body[index] if short else full_height))
+    narrow=card_w
+    if ribbon:
+        left=offset_x+26
+        first=offset_y+top
+        middle=first+row_heights[0]+row_gap
+        positions=[(left,first,row_heights[0]),(left,middle,row_heights[1]),
+                   (left+narrow+gap,middle,row_heights[1]),(left,middle+row_heights[1]+row_gap,row_heights[2])]
     for index,(panel, layout) in enumerate(zip(panels, layouts)):
+        card_w=(narrow*2+gap) if ribbon and index in (0,3) else narrow
         token = str(panel.get("id", f"p{index+1}"))
         if token in panel_ids or not ID.fullmatch(token):
             raise ValueError("Panel ids must be stable and unique")
@@ -552,6 +588,9 @@ def abstract_figure(plan, recorder, root):
             metric = panel["metric"]
             recorder.add(panel_id+"-metric", metric.get("refs"), required=True)
             measured=element(current,"g",id=panel_id+"-metric")
+            if "calculation" in metric:
+                info["calculation"]=metric["calculation"]
+                measured.set("data-operation","first-minus-second")
             words(measured, metric["display"], x+20, cursor+10, size=30, color=foreground, weight=700,
                   max_width=card_w-42)
             words(measured, metric["context"], x+20, cursor+36*metric_lines, size=13, max_width=card_w-42,
@@ -588,7 +627,7 @@ def abstract_figure(plan, recorder, root):
         bottom=offset_y+top+sum(row_heights)+row_gap*(len(row_heights)-1)
         words(info,takeaway.get("label","Key conclusion"),offset_x+29,bottom+25,size=13,color=TEAL,weight=700)
         words(info,takeaway["text"],offset_x+29,bottom+49,size=17,weight=700,max_width=inner_w-88)
-    metadata={"kind":"abstract","panel_count":len(panels),"panels":sorted(panel_ids),"columns":columns,
+    metadata={"composition":plan.get("composition","grid"),"kind":"abstract","panel_count":len(panels),"panels":sorted(panel_ids),"columns":columns,
               "canvas":[width,height],"layout_boxes":records,"warnings":[]}
     if physical:
         smallest_pt=12*min(physical["width"]/width,physical["height"]/height)*(72/25.4)
@@ -626,7 +665,7 @@ def checked_svg(path):
     return svg
 
 
-def edit_svg(plan, recorder, root):
+def edit_svg(plan, recorder, root, scope=None):
     source = confined(root, plan["edit_source"])
     svg = checked_svg(source)
     by_id = {}
@@ -662,6 +701,17 @@ def edit_svg(plan, recorder, root):
             token=target.get("id") or f"text:{edit['expect_text']}"
         else:
             raise ValueError("An exact original label or existing element id is required")
+        if scope is not None:
+            from scope_guard import permit
+            permit(scope,svg,target,edit)
+        if "replace_fragment" in edit:
+            if "text" in edit or target.tag.split("}")[-1] not in {"text", "tspan", "title", "desc"}:
+                raise ValueError("A fragment edit requires one real text node and one text operation")
+            if edit.get("expect_text") != "".join(target.itertext()):
+                raise ValueError("A fragment edit requires the exact original complete label")
+            from svg_label_edit import fragment_edit
+            before, after, fragments=fragment_edit(target, edit["replace_fragment"])
+            changes.append({"id":token,"field":"text","before":before,"after":after,"text_slots_changed":fragments})
         if "text" in edit:
             if target.tag.split("}")[-1] not in {"text", "tspan", "title", "desc"}:
                 raise ValueError("Text edit must target a text/tspan/title/desc id")
@@ -710,13 +760,21 @@ def build(plan, root: Path, out: Path, mode):
     if plan.get("title_refs"):
         recorder.add("figure-title", plan["title_refs"])
     if plan.get("edit_source"):
-        svg, changes, metadata = edit_svg(plan, recorder, root)
+        scope={"allow":{}}
+        svg, changes, metadata = edit_svg(plan,recorder,root,scope)
     else:
         svg, metadata = abstract_figure(plan, recorder, root) if mode=="abstract" else graph(plan, mode, recorder)
         changes = [{"action":"build source-linked vector layers","mode":mode}]
     source = out/"figure.svg"
+    if plan.get("edit_source") and confined(root,plan["edit_source"]).resolve()==source.resolve():
+        raise ValueError("Do not overwrite the original SVG")
     ET.ElementTree(svg).write(source, encoding="utf-8", xml_declaration=True)
     tree = checked_svg(source)
+    if plan.get("edit_source"):
+        from scope_guard import compare
+        original=confined(root,plan["edit_source"])
+        if original.resolve()==source.resolve():raise ValueError("Use separate input and output directories")
+        metadata["scope_check"]=compare(checked_svg(original),tree,scope)
     ids = [p.get("id") for p in tree.iter() if p.get("id")]
     if len(ids)!=len(set(ids)):
         raise ValueError(f"Duplicate editable element id: {Counter(ids).most_common(1)[0][0]}")

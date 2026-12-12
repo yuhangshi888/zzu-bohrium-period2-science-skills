@@ -445,7 +445,7 @@ def prepare_migration(plan,root):
 def compile_plan(plan,root,route):
     if TOPIC in {"01","03","04"} and "graph_ledger" in plan:
         graph_from_tables(plan,plan.pop("graph_ledger"),root)
-    if TOPIC=="02":
+    if TOPIC=="02" and not plan.get("edit_source"):
         expand_chart_groups(plan,root)
     if TOPIC=="05":
         bind_abstract(plan,root)
@@ -493,7 +493,10 @@ def main():
         mode=getattr(args,"mode",None)
         rehearsal=compile_plan(plan,root,mode)
         save_json(args.compiled,plan)
-        if TOPIC=="02":
+        if TOPIC=="02" and plan.get("edit_source"):
+            from draw import build
+            result=build(plan,root,args.output,"source-chart")
+        elif TOPIC=="02":
             from charts import render_chart
             result=render_chart(plan,root,args.output)
         elif mode:

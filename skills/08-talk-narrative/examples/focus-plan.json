@@ -1,0 +1,142 @@
+{
+  "template": "target-template.pptx",
+  "audience": "Researchers outside laboratory optics",
+  "expected_slides": 3,
+  "duration_seconds": 180,
+  "goal": "Explain what the loss comparison establishes",
+  "slides": [
+    {
+      "title": "Where is less light lost on this bench?",
+      "role": "title",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 3"
+        }
+      ],
+      "claim": "Two reference wavelengths anchor the comparison.",
+      "notes": {
+        "explain": "Think of the two stations as two routes a beam can travel. If one route loses less light, will it still do so when the wavelength changes? We have two reference wavelengths, a single laboratory setup and a detector. We will use the detector readings to ask a very limited question.",
+        "short": "Which station loses less light? We can compare the stations at two wavelengths, but the measurements describe only this bench.",
+        "transition": "Let us first follow the beam.",
+        "pause_seconds": 3
+      },
+      "min_seconds": 15,
+      "max_seconds": 25
+    },
+    {
+      "title": "The prism separates the incident beam",
+      "role": "method",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 1"
+        }
+      ],
+      "bullets": [
+        {
+          "text": "A sensor collects the dispersed beam.",
+          "refs": [
+            {
+              "path": "method.txt",
+              "locator": "line 1"
+            }
+          ]
+        },
+        {
+          "text": "The board records the sensor signal.",
+          "refs": [
+            {
+              "path": "method.txt",
+              "locator": "line 2"
+            }
+          ]
+        }
+      ],
+      "figure": {
+        "path": "paper.pdf",
+        "page": 1,
+        "box": [
+          0.15,
+          0.49,
+          0.82,
+          0.86
+        ],
+        "caption": "Fig. 1. Source paper crop.",
+        "refs": [
+          {
+            "path": "paper.pdf",
+            "locator": "page 1",
+            "quote": "Fig. 1."
+          }
+        ]
+      },
+      "notes": {
+        "explain": "Start on the left. A single beam enters the prism. Now trace the separated light to the sensor. At this point the physical picture changes. What moves to the board is an electrical reading. The drawing tells us how the signal reaches the board. It does not tell us which station loses less light.",
+        "emphasis": "Point once to the input and once to the sensor. Let the audience inspect the crop.",
+        "transition": "For that comparison, look at the measured loss in decibels.",
+        "pause_seconds": 7
+      }
+    },
+    {
+      "title": "Station A shows lower loss at both test wavelengths",
+      "role": "results",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 4"
+        },
+        {
+          "path": "method.txt",
+          "locator": "line 5"
+        }
+      ],
+      "bullets": [],
+      "notes": {
+        "explain": "Read down the wavelength column and find the two rows for four hundred and fifty nanometres. Station A loses one point four decibels and B loses two point one. The readings differ by zero point seven decibels. Now move to five hundred and twenty nanometres. The values are one point one and one point eight. Again, A is lower by zero point seven decibels. These are differences in the observed readings. Two comparisons do not establish a general law for other wavelengths or for other instruments. We have no outdoor measurements here. Our answer to the opening question is therefore quite specific. On this bench, at both reference wavelengths, station A has the smaller recorded loss.",
+        "emphasis": "Compare A and B at equal wavelength before moving to the next pair.",
+        "pause_seconds": 12
+      },
+      "table": {
+        "source_table": {
+          "table": "measurements.csv",
+          "columns": [
+            "station",
+            "wavelength_nm",
+            "loss_db"
+          ]
+        },
+        "headers": [
+          "Station",
+          "Wavelength (nm)",
+          "Loss (dB)"
+        ]
+      },
+      "claim": "Station A shows lower loss at both test wavelengths",
+      "visual_layout": "wide",
+      "min_seconds": 63,
+      "priority": 5
+    }
+  ],
+  "questions": [
+    {
+      "question": "Does it generalize outdoors?",
+      "answer": "The source supports only bench conditions.",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 5"
+        }
+      ],
+      "slide": 3
+    }
+  ],
+  "rehearsal": {
+    "reserve_seconds": 32,
+    "base_min_seconds": 12,
+    "pace": {
+      "words_per_minute": 120,
+      "han_per_minute": 200
+    }
+  }
+}

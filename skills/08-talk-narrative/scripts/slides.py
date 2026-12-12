@@ -183,11 +183,18 @@ def notes_value(item, record, seconds):
     parts = []
     if seconds is not None:
         parts.append(f"Time window: {seconds} s")
+    if item.get("pacing"):
+        p=item["pacing"]
+        clock=lambda s:f"{s//60:02d}:{s%60:02d}"
+        parts.append(f'{clock(p["start_seconds"])}–{clock(p["stop_seconds"])} · {p["variant"]} · estimated {p["estimated_seconds"]} s incl. {p["pause_seconds"]} s pause')
     for key, label in (("explain","Tell"),("emphasis","Point to"),
                        ("transition","Next"),("question","Expect"),
                        ("answer","Respond"),("limits","Scope")):
         if note.get(key):
             parts.append(f"{label} — {note[key]}")
+    for question in item.get("discussion",[]):
+        parts.append("Q&A · "+question["question"]+"  "+question["answer"])
+        parts.append("Evidence · "+" | ".join(source_url(r) for r in sequence(question["refs"])))
     if record["refs"]:
         parts.append("Check — " + "  |  ".join(source_url(ref) for ref in record["refs"]))
     return "\n".join(parts)

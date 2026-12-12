@@ -477,7 +477,7 @@ def checked_svg(path):
     return svg
 
 
-def edit_svg(plan, recorder, root):
+def edit_svg(plan, recorder, root, scope=None):
     source = confined(root, plan["edit_source"])
     svg = checked_svg(source)
     by_id = {}
@@ -513,6 +513,17 @@ def edit_svg(plan, recorder, root):
             token=target.get("id") or f"text:{edit['expect_text']}"
         else:
             raise ValueError("An exact original label or existing element id is required")
+        if scope is not None:
+            from scope_guard import permit
+            permit(scope,svg,target,edit)
+        if "replace_fragment" in edit:
+            if "text" in edit or target.tag.split("}")[-1] not in {"text", "tspan", "title", "desc"}:
+                raise ValueError("A fragment edit requires one real text node and one text operation")
+            if edit.get("expect_text") != "".join(target.itertext()):
+                raise ValueError("A fragment edit requires the exact original complete label")
+            from svg_label_edit import fragment_edit
+            before, after, fragments=fragment_edit(target, edit["replace_fragment"])
+            changes.append({"id":token,"field":"text","before":before,"after":after,"text_slots_changed":fragments})
         if "text" in edit:
             if target.tag.split("}")[-1] not in {"text", "tspan", "title", "desc"}:
                 raise ValueError("Text edit must target a text/tspan/title/desc id")
@@ -561,13 +572,21 @@ def build(plan, root: Path, out: Path, mode):
     if plan.get("title_refs"):
         recorder.add("figure-title", plan["title_refs"])
     if plan.get("edit_source"):
-        svg, changes, metadata = edit_svg(plan, recorder, root)
+        scope={"allow":{}}
+        svg, changes, metadata = edit_svg(plan,recorder,root,scope)
     else:
         svg, metadata = abstract_figure(plan, recorder, root) if mode=="abstract" else graph(plan, mode, recorder)
         changes = [{"action":"build source-linked vector layers","mode":mode}]
     source = out/"figure.svg"
+    if plan.get("edit_source") and confined(root,plan["edit_source"]).resolve()==source.resolve():
+        raise ValueError("Do not overwrite the original SVG")
     ET.ElementTree(svg).write(source, encoding="utf-8", xml_declaration=True)
     tree = checked_svg(source)
+    if plan.get("edit_source"):
+        from scope_guard import compare
+        original=confined(root,plan["edit_source"])
+        if original.resolve()==source.resolve():raise ValueError("Use separate input and output directories")
+        metadata["scope_check"]=compare(checked_svg(original),tree,scope)
     ids = [p.get("id") for p in tree.iter() if p.get("id")]
     if len(ids)!=len(set(ids)):
         raise ValueError(f"Duplicate editable element id: {Counter(ids).most_common(1)[0][0]}")

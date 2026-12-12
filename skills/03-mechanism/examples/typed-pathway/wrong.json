@@ -1,0 +1,23 @@
+{
+  "title": "Signal observed by a fluorescent reporter",
+  "graph_ledger": {
+    "nodes": "entities.csv",
+    "edges": "relationships.csv",
+    "groups": "compartments.csv"
+  },
+  "pathway_measurements": {
+    "response": {
+      "source_cell": {
+        "table": "observations.csv",
+        "where": {
+          "time_min": "30",
+          "readout": "reporter intensity"
+        },
+        "value": "fold_over_control"
+      },
+      "unit": "fold",
+      "context": "30 min relative to control",
+      "expected": 7.9
+    }
+  }
+}

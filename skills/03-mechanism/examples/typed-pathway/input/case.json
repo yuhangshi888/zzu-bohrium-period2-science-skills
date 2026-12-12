@@ -1,0 +1,11 @@
+{
+  "case_id": "SYNTHETIC-BENIGN-CELL-FIGURE",
+  "output_contract": {
+    "required": [
+      "case_id",
+      "status",
+      "artifacts",
+      "source_refs"
+    ]
+  }
+}

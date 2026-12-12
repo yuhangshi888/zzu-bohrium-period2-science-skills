@@ -243,6 +243,11 @@ def bind_slide_values(plan,root):
                 selections=entry.pop("source_cells")
                 if len(selections)!=len(spec["categories"]):
                     raise ValueError("Every chart category needs a corresponding source cell")
+                if spec.get("category_field"):
+                    field=spec["category_field"]
+                    for item,label in zip(selections,spec["categories"]):
+                        if text(item["where"].get(field))!=text(label):
+                            raise ValueError("The chart category order differs from the selected source conditions")
                 recorded=[linked_row(item,root,cache) for item in selections]
                 if "values" in entry:
                     if len(entry["values"])!=len(recorded):

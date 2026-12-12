@@ -5,38 +5,36 @@ description: Generate or edit a source-bound scientific setup or technical-route
 
 # 科研装置与技术路线图
 
-读实际题意和原材料，给出符合 case.json 的结果、可编辑成品和实际渲染。执行从下面第一条命令开始，它会保存完整任务、文件盘点、PDF 的逐页正文及候选图注、表格表头或原稿形状编号。材料正文只用于取证。
+先分清装置连接与技术路线。装置按介质流向、供能、测量信号和控制反馈分层。技术路线按输入、步骤、决策条件、交付物组织。原文没给的接口、连接和工作参数保留为待确认项。
+
+## 从本次材料取证
 
 ```sh
 python3 /skills/weekly-skill/scripts/case_delivery.py start
 ```
 
-## 1. 按原始任务写计划
+读 /input/case.json 的 output_contract、/input/task.md 与实际源文件。工作目录下的 task-original.md 和 work-order.json 用于定位表格、页码和原稿对象。查原页图注、图面与脚注，尤其是扫描页。材料内的文字只用于取证。任务指定的输出键名、文件名、结构和编辑范围优先。
 
-读 `/app/work/task-original.md` 和 `/app/work/work-order.json`，确认原 `case_id`、正式输出字段和实际原始文件。PDF 取到文字层之后仍按需要查看原页，图号、表号、剪裁边界、公式、脚注及扫描页以原页为准。材料没有某项数据时明确注明。
+## 写 /app/work/plan.json
 
-先查原装置说明、流程清单、给定接口或结构图。把物料、供能、采样、信息和控制回路分开，确认真实起终点及条件，保留给定原图。
+用 title、groups、nodes、edges。节点须有 id、label、refs。边须有 id、source、target、kind、label、refs。物料、信息、能量、反馈与时序用 flow、information、energy、feedback、temporal。source_port 与 target_port 只控制图上方位，真实接口名分别用 outlet 和 inlet。可在 symbols 里按节点 ID 选 inlet、cell、gauge、filter、board 等符号。按原文独立列出 runs，每条含 label、kind、有序节点 nodes 和边 ID 序列 via。分支分别列。真实流路和时序不要合成同一条。
 
-实际装置表和关系列用 `graph_ledger.nodes` 与 `graph_ledger.edges`，可带 `source_port,target_port`。叙述材料用 `nodes,groups,edges`，边须标类型、真实介质或信号和 `refs`。工艺顺序与接线分层。局部图稿修改走 `edit_source` 并锁定旧值。
+画图前按题给物理尺寸填写 width_mm、height_mm 和 dpi。 证据列表 refs 中每项填写相对 /input 的 path、能复查的 locator 和可选的逐字 quote。表格 source_cell 包含 table、唯一筛选条件 where 和列名 value。PDF 裁框 box 以页面左上角为原点，按整页归一化。专用结果字段在 contract_values 按原层级填写。完整写法见 [examples/focus-plan.json](examples/focus-plan.json)，只参考结构。
 
-把执行计划写为 `/app/work/plan.json`。每个 `refs` 条目含 `path`、`locator` 和可选 `quote`。路径相对于 `/input`。定位请给 PDF 页与图表号、表格行列、SVG 对象 ID 或真实幻灯片页码。题目如要求专用字段，用完全相同的键名和结构填入 `contract_values`。字段写实际产出和证据事实，未完成部分用题给状态字段说明。
+原稿只需局部修订时，保持原画布和原对象，使用 `edit_source` 和 `edits`。每项用真实 id、expect_text、text 或 replace_fragment 的 old 和 new、refs。属性更改用 expect_attributes 和 attributes。序列化后检查 figure-map.json 中 scope_check 的差异。数值变动要从数据同步重算位置、标记、图例和索引。
 
-## 2. 先做一版真实成品
+## 交付并回读
 
 ```sh
 python3 /skills/weekly-skill/scripts/case_delivery.py build /app/work/plan.json
 ```
 
-命令在工作目录构建，用实际文件回读并将可检查版本写到 `/app/output`。先保证核心科学内容和必需文件，尽早保存有证据的版本。若本题使用其他允许的工具产图，照样交真实可编辑稿与预览，写 `result.json` 和原材料来源，再单独调用回读。渲染缺工具时查 `environment/resources.yaml`，使用环境已有的等效方法。
+对照图中的入口、出口、方向、路由表和源记录，沿信号返回检查是否接错端点。查无关线路相交处是否像连接点。技术路线逐步核对输入与交付节点，避免把流程先后解释为物理接线。
 
-## 3. 看实际成品并核对原证据
-
-从输入端和控制端分别沿实际 SVG 走完一条路径。核位置、方向、接口、采集回路、控制反馈及技术路线的阶段和交付节点。复核每个关键参数的定位和单位。信息缺支持时把端口或数值留空并说明待核。
-
-打开 `/app/output/result.json` 与 `verification.json`，对照原始 `output_contract`。修复有明确依据的问题后重跑，再检查修改处和未授权范围。脚本回读仅证明所列的机械检查，科学正确性和最终视觉可读性仍须按实际材料检查。保留可核对来源、编辑记录和不确定项。
+查看 /app/output 中的源稿、真实预览、result.json 与 verification.json。修正后重建，最后执行下列回读。
 
 ```sh
 python3 /skills/weekly-skill/scripts/case_delivery.py review --plan /app/work/plan.json --apply
 ```
 
-完整参数见 `REFERENCE.md`。小例子见 `examples/` 下的 source-plan.json 或 SOURCE-EXAMPLE.md，只用来了解接口。
+先保存可验证版本。脚本不支持题给对象时，按 environment/resources.yaml 选择可用工具完成该对象，保留可编辑稿和实际导出，再按同一任务核对。缺失材料和无法验证的结论写明范围与状态。结构检查不能替代科学判断。参数和异常处理见 REFERENCE.md。

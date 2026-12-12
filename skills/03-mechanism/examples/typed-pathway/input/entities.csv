@@ -1,0 +1,13 @@
+id,label,group,kind,detail
+stimulus,External signal,outer,ligand,Cell-culture observation
+sensor,Receptor R,membrane,membrane-receptor,Surface-localized form
+binding,Scaffold A,cytosol,protein,Scaffold identified separately
+assembly,Scaffold signaling complex,cytosol,protein-complex,
+factor,Factor F,cytosol,protein,Active pool
+factor_nuclear,Factor F,nucleus,protein,Nuclear pool
+attenuator,Regulator N,cytosol,protein,Attenuates factor activity
+gene,Reporter,nucleus,gene,Locus
+transcript_nuclear,Reporter,nucleus,rna,Nuclear transcript
+transcript,Reporter,cytosol,rna,Exported transcript
+protein,Reporter,cytosol,protein,Translated product
+response,Fluorescence,cytosol,readout,

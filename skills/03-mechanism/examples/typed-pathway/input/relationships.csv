@@ -1,0 +1,12 @@
+id,source,target,kind,label
+r1,stimulus,sensor,binding,Surface association
+r2,sensor,binding,interaction,Association
+r3,binding,assembly,interaction,Scaffold associates with complex
+r4,assembly,factor,activation,Reported activity
+r5,factor,factor_nuclear,transport,Nuclear import
+r6,factor_nuclear,gene,activation,Transcriptional activation
+r7,gene,transcript_nuclear,flow,Transcription
+r8,transcript_nuclear,transcript,transport,RNA export
+r9,attenuator,factor,inhibition,Attenuation
+r10,transcript,protein,flow,Translation
+r11,protein,response,flow,Fluorescent readout

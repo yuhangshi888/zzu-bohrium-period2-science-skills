@@ -384,6 +384,13 @@ def plot_panel(fig, ax, entry):
         ax.legend(frameon=False,loc=options.get("legend_location","best"),
                   fontsize=8,labelspacing=.45,handlelength=1.7)
     style_axis(ax,entry)
+    from mark_sources import explain
+    note=explain(entry)
+    if note and options.get("show_error_key",True):
+        from textwrap import fill
+        entry["error_key"]=note
+        ax.set_xlabel(ax.get_xlabel()+"\n"+fill(note,width=max(20,int(ax.get_position().width*fig.get_figwidth()*12))))
+
 
 
 def render_chart(plan, root, out):
@@ -431,10 +438,18 @@ def render_chart(plan, root, out):
                 else:
                     ax.remove()
             files = {}
+            from mark_sources import link,positions
+            locations={}
+            def capture(event):
+                locations.update(positions(axes.flat,panels))
+            conn=fig.canvas.mpl_connect("draw_event",capture)
             for suffix in ("svg","pdf","png"):
                 path = out/f"chart.{suffix}"
                 metadata = {"Date":None} if suffix=="svg" else {"CreationDate":None,"ModDate":None} if suffix=="pdf" else {}
                 fig.savefig(path,metadata=metadata,dpi=dpi,transparent=bool(plan.get("transparent")))
+                if suffix=="svg":
+                    fig.canvas.mpl_disconnect(conn)
+                    mapped=link(path,panels,locations)
                 files[suffix]=path
             captured = sorted({str(item.message) for item in received
                                if "Glyph" in str(item.message) or "layout" in str(item.message).lower()})
@@ -449,7 +464,7 @@ def render_chart(plan, root, out):
     checks = {
         "svg_text_objects": sum(node.tag.endswith("}text") for node in ET.parse(files["svg"]).iter()),
         "pdf":pdf_check(files["pdf"]),"png":png_check(files["png"]),"dpi":dpi,
-        "font":selected,"source_bound_marks":ledger["totals"]["marks"],
+        "verified_svg_point_centers":mapped,"font":selected,"source_bound_marks":ledger["totals"]["marks"],
     }
     actual = {"editable_source":files["svg"].name,"exports":[files["pdf"].name,files["png"].name],
               "preview":files["png"].name,"output_files":[v.name for v in files.values()]}

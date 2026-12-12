@@ -1,0 +1,144 @@
+{
+  "title": "Optical cell gas and signal paths",
+  "groups": [
+    {
+      "id": "bench",
+      "label": "Apparatus"
+    },
+    {
+      "id": "tech",
+      "label": "Data acquisition"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "air",
+      "label": "Dry-air inlet",
+      "group": "bench",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 9"
+        }
+      ]
+    },
+    {
+      "id": "cell",
+      "label": "Optical cell",
+      "group": "bench",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 9"
+        }
+      ]
+    },
+    {
+      "id": "filter",
+      "label": "Exhaust filter",
+      "group": "bench",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 9"
+        }
+      ]
+    },
+    {
+      "id": "tap",
+      "label": "Pressure tap",
+      "group": "bench",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 10"
+        }
+      ]
+    },
+    {
+      "id": "ctrl",
+      "label": "Controller",
+      "group": "tech",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 10"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "feed",
+      "source": "air",
+      "target": "cell",
+      "kind": "flow",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 9"
+        }
+      ],
+      "label": "dry air"
+    },
+    {
+      "id": "out",
+      "source": "cell",
+      "target": "filter",
+      "kind": "flow",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 9"
+        }
+      ],
+      "label": "exhaust"
+    },
+    {
+      "id": "signal",
+      "source": "tap",
+      "target": "ctrl",
+      "kind": "information",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 10"
+        }
+      ],
+      "label": "pressure signal"
+    }
+  ],
+  "symbols": {
+    "air": "inlet",
+    "cell": "cell",
+    "filter": "filter",
+    "tap": "gauge",
+    "ctrl": "board"
+  },
+  "runs": [
+    {
+      "label": "Dry air",
+      "kind": "flow",
+      "nodes": [
+        "air",
+        "cell",
+        "filter"
+      ],
+      "via": [
+        "feed",
+        "out"
+      ]
+    },
+    {
+      "label": "Pressure signal",
+      "kind": "information",
+      "nodes": [
+        "tap",
+        "ctrl"
+      ],
+      "via": [
+        "signal"
+      ]
+    }
+  ]
+}

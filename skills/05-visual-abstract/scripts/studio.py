@@ -210,9 +210,40 @@ def expand_chart_groups(plan, root):
                     raise ValueError("Repeated x in one series. Keep replicates separate or select a source-defined summary")
 
 
+def bind_difference(panel,root,cache):
+    """Match a pair of source cells within one condition and compute left minus right."""
+    request=panel.pop("difference",None)
+    if request is None:return
+    if panel.get("metric"):
+        raise ValueError("Choose the source metric or a computed difference for this panel")
+    comp=panel["comparison"]
+    groups=comp["values"]
+    if len(groups)!=2 or groups[0]["label"]==groups[1]["label"] or not text(comp.get("unit")):
+        raise ValueError("Use two labeled groups and one original unit for a difference")
+    a,b=[item["source_cell"] for item in groups]
+    field=request["group_by"]
+    one,two=a["where"],b["where"]
+    if (a["table"]!=b["table"] or a["value"]!=b["value"] or one.keys()!=two.keys()
+            or {k for k in one if text(one[k])!=text(two[k])}!={field}):
+        raise ValueError("Matched comparison requires the same source, measure and declared conditions")
+    if a["value"]==field:
+        raise ValueError("A group identifier cannot be the response")
+    (v,r),(w,s)=[linked_row(sel,root,cache) for sel in (a,b)]
+    d=real(v)-real(w)
+    unit=comp["unit"]
+    if unit.strip() in {"%","％","percent","百分比"}:
+        unit="个百分点" if unit in {"％","百分比"} else "percentage points"
+    label=groups[0]["label"]+" − "+groups[1]["label"]
+    context=label+"  ·  "+comp["label"]
+    panel["metric"]={"display":format(d,"+f").replace("-","−")+" "+unit,"context":context,
+                     "refs":[r,s],"calculation":{"operation":"first minus second","source_field":a["value"],
+                     "values":[text(v),text(w)],"matched_where":{k:v for k,v in one.items() if k!=field},
+                     "group_by":field,"unit":unit,"exact":format(d,"f")}}
+
 def bind_abstract(plan,root):
     cache={}
     for panel in plan.get("panels",[]):
+        bind_difference(panel,root,cache)
         metric=panel.get("metric",{})
         if "source_cell" in metric:
             value,ref=linked_row(metric.pop("source_cell"),root,cache)

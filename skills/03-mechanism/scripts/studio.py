@@ -445,6 +445,9 @@ def prepare_migration(plan,root):
 def compile_plan(plan,root,route):
     if TOPIC in {"01","03","04"} and "graph_ledger" in plan:
         graph_from_tables(plan,plan.pop("graph_ledger"),root)
+    if TOPIC=="03" and plan.get("pathway_measurements"):
+        from pathway_notation import explicit_measurements
+        explicit_measurements(plan,root,linked_row)
     if TOPIC=="02":
         expand_chart_groups(plan,root)
     if TOPIC=="05":

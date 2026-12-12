@@ -1,0 +1,107 @@
+{
+  "title": "From incident beam to recorded signal",
+  "groups": [
+    {
+      "id": "optics",
+      "label": "Optical path"
+    },
+    {
+      "id": "signal",
+      "label": "Electrical readout"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "beam",
+      "label": "Incident beam",
+      "group": "optics",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 1"
+        }
+      ]
+    },
+    {
+      "id": "prism",
+      "label": "Prism",
+      "group": "optics",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 1"
+        }
+      ]
+    },
+    {
+      "id": "sense",
+      "label": "Sensor",
+      "group": "optics",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 1"
+        }
+      ]
+    },
+    {
+      "id": "read",
+      "label": "Control board",
+      "group": "signal",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 2"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "inc",
+      "source": "beam",
+      "target": "prism",
+      "kind": "flow",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 1"
+        }
+      ]
+    },
+    {
+      "id": "disp",
+      "source": "prism",
+      "target": "sense",
+      "kind": "flow",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 1"
+        }
+      ],
+      "label": "dispersed beam"
+    },
+    {
+      "id": "rec",
+      "source": "sense",
+      "target": "read",
+      "kind": "information",
+      "refs": [
+        {
+          "path": "method.txt",
+          "locator": "line 2"
+        }
+      ],
+      "label": "recorded signal"
+    }
+  ],
+  "width_mm": 196,
+  "height_mm": 103,
+  "symbols": {
+    "beam": "beam",
+    "prism": "prism",
+    "sense": "sensor",
+    "read": "board"
+  }
+}

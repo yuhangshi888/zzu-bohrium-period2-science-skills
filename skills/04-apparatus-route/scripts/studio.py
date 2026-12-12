@@ -169,7 +169,7 @@ def graph_from_tables(plan, spec, root):
     plan["edges"]=[]
     for row,ref in edges:
         attributes={key:text(row[key]) for key in
-                    ("id","source","target","kind","label","certainty","source_port","target_port")
+                    ("id","source","target","kind","label","certainty","source_port","target_port","outlet","inlet")
                     if text(row.get(key))}
         if not {"id","source","target","kind"}.issubset(attributes):
             raise ValueError(f"Relation lacks its declared endpoint or type at {ref['locator']}")

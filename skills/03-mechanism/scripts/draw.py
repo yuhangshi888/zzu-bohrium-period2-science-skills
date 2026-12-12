@@ -83,13 +83,17 @@ def canvas(title, width, height, plan):
     element(svg, "title", id="figure-title").text = str(title)
     element(svg, "desc").text = str(plan.get("description") or title)
     defs = element(svg, "defs")
-    styles = sorted({(shape, color) for shape, color, *_ in EDGES.values() if shape})
-    for shape, color in styles:
+    styles = {(shape, color) for shape, color, *_ in EDGES.values() if shape}
+    if plan.get("_typed_pathway"):
+        styles.add(("open","#4E586B"))
+    for shape, color in sorted(styles):
         mark = element(defs, "marker", id=f"{shape}-{color[1:]}", markerWidth=12,
                        markerHeight=12, refX=10, refY=6, orient="auto",
                        markerUnits="userSpaceOnUse", viewBox="0 0 12 12")
         if shape == "arrow":
             element(mark, "path", d="M1 1 L11 6 L1 11 Z", fill=color)
+        elif shape == "open":
+            element(mark,"path",d="M2 1 L10 6 L2 11",fill="none",stroke=color,stroke_width=1.8,stroke_linejoin="round")
         elif shape == "bar":
             element(mark, "path", d="M10 1 L10 11", stroke=color, stroke_width=2.8)
         else:
@@ -211,15 +215,16 @@ def cubic_trace(a,b,c,d):
                   for axis in (0,1)) for t in (i/32 for i in range(33))]
 
 
-def clear_route(source, target, boxes, first_side, second_side, shift):
+def clear_route(source, target, boxes, first_side, second_side, shift, target_shift=None):
+    end_shift=shift if target_shift is None else target_shift
     margin=11
-    def port(box,side,distance):
+    def port(box,side,distance,shift):
         x,y,w,h=box
         xx=x+w/2+max(-w*.3,min(w*.3,shift))
         yy=y+h/2+max(-h*.3,min(h*.3,shift))
         return {"left":(x-distance,yy),"right":(x+w+distance,yy),
                 "top":(xx,y-distance),"bottom":(xx,y+h+distance)}[side]
-    start,end=port(boxes[source],first_side,margin),port(boxes[target],second_side,margin)
+    start,end=port(boxes[source],first_side,margin,shift),port(boxes[target],second_side,margin,end_shift)
     x_path=sorted({start[0],end[0]}|{p for x,_,w,_ in boxes.values() for p in (x-margin,x+w+margin)})
     y_path=sorted({start[1],end[1]}|{p for _,y,_,h in boxes.values() for p in (y-margin,y+h+margin)})
     start_index=(x_path.index(start[0]),y_path.index(start[1]),0)
@@ -254,11 +259,11 @@ def clear_route(source, target, boxes, first_side, second_side, shift):
                 heappush(queue,(score,goal))
     else:
         return None
-    route=[port(boxes[target],second_side,3)]
+    route=[port(boxes[target],second_side,3,end_shift)]
     while point!=start_index:
         route.append((x_path[point[0]],y_path[point[1]]))
         point=parents[point]
-    route.extend((start,port(boxes[source],first_side,1)))
+    route.extend((start,port(boxes[source],first_side,1,shift)))
     route.reverse()
     trimmed=[]
     for p in route:
@@ -269,13 +274,15 @@ def clear_route(source, target, boxes, first_side, second_side, shift):
     return trimmed
 
 
-def draw_link(floor, captions, edge, boxes, horizontal, index, parallel_offset=0):
+def draw_link(floor, captions, edge, boxes, horizontal, index, parallel_offset=0, offsets=None):
     a, b = edge["source"], edge["target"]
     ax, ay, aw, ah = boxes[a]
     bx, by, bw, bh = boxes[b]
-    ac = ay+ah/2 + max(-ah*.35,min(ah*.35,parallel_offset))
-    bc = by+bh/2 + max(-bh*.35,min(bh*.35,parallel_offset))
-    shape, color, dash, _ = EDGES[edge["kind"]]
+    s_offset = offsets.get("source",0) if offsets is not None else parallel_offset
+    t_offset = offsets.get("target",0) if offsets is not None else parallel_offset
+    ac = ay+ah/2 + max(-ah*.35,min(ah*.35,s_offset))
+    bc = by+bh/2 + max(-bh*.35,min(bh*.35,t_offset))
+    shape, color, dash, _ = pathway_style(edge["kind"],offsets is not None)
     if edge.get("certainty") in {"uncertain", "hypothetical", "inferred"}:
         dash = "3 5"
     samples=[]
@@ -299,13 +306,19 @@ def draw_link(floor, captions, edge, boxes, horizontal, index, parallel_offset=0
         samples=[(start,ac),(start-22,ac),(start-22,channel),(end+18,channel),(end+18,bc),(end,bc)]
         sides=("left","right")
     else:
-        start, end = ax+aw/2+14, bx+bw/2+14
+        start, end = (ax+aw/2+14,bx+bw/2+14) if offsets is None else (ax+aw/2+s_offset,bx+bw/2+t_offset)
         direction = 1 if ac < bc else -1
         yy = ay+ah if direction == 1 else ay
         zz = by-3 if direction == 1 else by+bh+3
         waypoint = max(ax+aw, bx+bw)+16+(index%5)*5
+        if offsets is not None and not edge.get("source_port") and not edge.get("target_port"):
+            # Avoid signaling direction by a lateral detour at vertically aligned transfers.
+            waypoint=(start+end)/2
         path = f"M{start} {yy} C{waypoint} {yy} {waypoint} {zz} {end} {zz}"
         lx, ly = waypoint+12, (yy+zz)/2-6+parallel_offset
+        if offsets is not None:
+            lx=(start+end)/2+88
+            ly=(yy+zz)/2+1
         samples=cubic_trace((start,yy),(waypoint,yy),(waypoint,zz),(end,zz))
         sides=("bottom","top") if direction==1 else ("top","bottom")
     source_port=edge.get("source_port",sides[0])
@@ -316,7 +329,7 @@ def draw_link(floor, captions, edge, boxes, horizontal, index, parallel_offset=0
     blocked=any(cuts_box(u,v,box,4) for u,v in zip(samples,samples[1:]) for box in obstacles)
     routing="direct"
     if a!=b and (blocked or "source_port" in edge or "target_port" in edge):
-        waypoints=clear_route(a,b,boxes,source_port,target_port,parallel_offset)
+        waypoints=clear_route(a,b,boxes,source_port,target_port,s_offset,t_offset)
         if waypoints:
             path=" ".join(f"{op}{x} {y}" for op,(x,y) in zip(["M"]+["L"]*(len(waypoints)-1),waypoints))
             lines=[(u,v) for u,v in zip(waypoints,waypoints[1:]) if u[1]==v[1]]
@@ -331,15 +344,23 @@ def draw_link(floor, captions, edge, boxes, horizontal, index, parallel_offset=0
                     data_target="node-"+b, data_relation=edge["kind"], data_directed=str(bool(shape)).lower(),
                     data_routing=routing)
     title = f"{a} → {b}: {edge['kind']}" if shape else f"{a} — {b}: {edge['kind']}"
+    if offsets is not None:
+        group.set("data-source-offset",str(s_offset))
+        group.set("data-target-offset",str(t_offset))
     element(group, "title").text = title
     element(group, "path", d=path, fill="none", stroke=color, stroke_width=2.45,
             stroke_dasharray=dash, marker_end=mark, stroke_linejoin="round")
     if edge.get("label"):
         label = str(edge["label"])
         widest = max(label_units(line) for line in label.split("\n"))
-        label_width = min(widest*12.5+11, 149)
+        label_width = min(widest*12.5+11, 114 if ax!=bx else 149)
         lx = min(max(lx, label_width/2+6), horizontal-label_width/2-6)
+        if offsets is not None and a!=b and bx>ax+10 and routing=="direct":
+            label_width=min(label_width,bx-(ax+aw)-18)
         count = len(wrap(label, (label_width-5)/12.0))
+        if offsets is not None and a!=b and bx>ax+10 and routing=="direct":
+            ly=min(ly,(ac+bc)/2-11-(count-1)*15)
+        captions=element(captions,"g",id="caption-"+edge["id"])
         element(captions, "rect", x=lx-label_width/2, y=ly-12, width=label_width,
                 height=17+(count-1)*15, rx=4, fill=PAPER, opacity=.94)
         words(captions, label, lx, ly, size=12, color=color, weight=700,
@@ -347,9 +368,29 @@ def draw_link(floor, captions, edge, boxes, horizontal, index, parallel_offset=0
     return routing
 
 
+def pathway_style(kind, typed):
+    if typed and kind=="flow":
+        return ("open","#4E586B",None,"Sequence or material flow")
+    return EDGES[kind]
+
+
 def graph(plan, mode, recorder):
     groups, nodes, edges = normalize_nodes(plan, recorder)
     rank = ranked_columns(nodes, edges)
+    # Align copies connected by an explicit compartment transfer when the column
+    # is unoccupied. Preserve explicit columns, lateral order and in-band steps.
+    if (plan.get("align_transport", True) and not plan.get("preserve_order")
+            and not any("column" in n for n in nodes.values())):
+        for boundary in sorted(set(rank.values())):
+            left=[e for e in edges if rank[e["source"]]==boundary and rank[e["target"]]==boundary+1]
+            if not left or not all(e["kind"]=="transport" for e in left):
+                continue
+            groups_left={nodes[k]["group"] for k in nodes if rank[k]==boundary}
+            groups_right={nodes[k]["group"] for k in nodes if rank[k]==boundary+1}
+            if groups_left.isdisjoint(groups_right):
+                for k in rank:
+                    if rank[k]>boundary:
+                        rank[k]-=1
     columns = max(rank.values()) + 1
     by_band = {key: defaultdict(list) for key in groups}
     for token, node in nodes.items():
@@ -358,18 +399,28 @@ def graph(plan, mode, recorder):
     layout_diagnostics=reduce_crossings(by_band,rank,edges,preserve=bool(plan.get("preserve_order")),
                                         pinned=[k for k,n in nodes.items() if n.get("lock_order")])
     node_width = 208
+    notation = mode=="pathway" and plan.get("entity_notation",True)
+    labels = plan.get("entity_legend_labels") or {}
+    if notation:
+        from pathway_notation import edges_with_separate_ports, entity_kind, kinds, node_height, render_node, type_legend
+        typed = kinds(nodes)
+    else:
+        typed = []
     node_heights = {}
     for key, node in nodes.items():
         label_size = 19
         lines = wrap(str(node["label"]), (node_width-28)/label_size)
         detail = wrap(str(node.get("detail", "")), (node_width-28)/13) if node.get("detail") else []
         node_heights[key] = max(64, 18+len(lines)*24+len(detail)*17+(5 if detail else 0))
+        if notation and (entity_kind(node) or node.get("measurement")):
+            node_heights[key] = node_height(node, node_width)
+
     max_width = max(900, (columns-1)*329 + node_width+150)
     if max_width > 5500:
         raise ValueError("The figure is too wide; separate the scientific story into panels")
     header_lines = len(wrap(str(plan["title"]), (max_width-100)/31))
     cursor = 78+max(0, header_lines-1)*40
-    gap = 42
+    gap = 70 if typed else 42
     bands = {}
     boxes = {}
     start_x = (max_width-((columns-1)*329+node_width))/2
@@ -388,8 +439,9 @@ def graph(plan, mode, recorder):
     relation_kinds = list(dict.fromkeys(edge["kind"] for edge in edges))
     legend_cols = max(1, int((max_width-96)//205))
     legend_height = max(0, (len(relation_kinds)+legend_cols-1)//legend_cols)*35
-    height = cursor+legend_height+35
-    svg = canvas(plan["title"], max_width, height, plan)
+    type_height = (len(typed)+legend_cols-1)//legend_cols*36
+    height = cursor+legend_height+type_height+35
+    svg = canvas(plan["title"], max_width, height, {**plan,"_typed_pathway":notation})
     bands_layer = layer(svg, "compartments", "Compartments and phases")
     for index, (key, (offset, band_height)) in enumerate(bands.items()):
         label = str(groups[key].get("label", ""))
@@ -405,11 +457,13 @@ def graph(plan, mode, recorder):
     parallel_count = Counter((edge["source"],edge["target"]) for edge in edges)
     parallel_index = Counter()
     edge_routes={}
+    attachment_offsets=edges_with_separate_ports(edges,boxes) if notation else {}
     for index, edge in enumerate(edges):
         pair=(edge["source"],edge["target"])
         slot=parallel_index[pair]-(parallel_count[pair]-1)/2
         parallel_index[pair]+=1
-        route=draw_link(paths, captions, edge, boxes, max_width, index,slot*17)
+        offsets=attachment_offsets.get(edge["id"],{}) if notation else None
+        route=draw_link(paths,captions,edge,boxes,max_width,index,slot*17,offsets)
         edge_routes[edge["id"]]=route
         if route=="requires_review":
             recorder.warnings.append(f"edge-{edge['id']}: no clear route found at this layout")
@@ -419,6 +473,10 @@ def graph(plan, mode, recorder):
         index = group_keys.index(node["group"])%len(FILL)
         item = element(objects, "g", id="node-"+key, data_group=node["group"],
                        data_kind=node.get("kind", "entity"))
+        if notation and render_node(element,words,item,node,(x,y,w,h),FILL[index],STROKE[index],SUBTLE,labels):
+            if node.get("measurement"):
+                recorder.add("node-"+key+"-measurement",node["measurement"].get("ref"),required=True)
+            continue
         element(item, "rect", x=x, y=y, width=w, height=h, rx=11, fill=FILL[index],
                 stroke=STROKE[index], stroke_width=1.8)
         element(item, "rect", x=x+1, y=y+8, width=4, height=h-16, rx=2, fill=STROKE[index])
@@ -430,23 +488,29 @@ def graph(plan, mode, recorder):
     words(annotation_layer, plan["title"], 49, 49, size=31, weight=700, max_width=max_width-98)
     translations = plan.get("legend_labels", {})
     for index, kind in enumerate(relation_kinds):
-        shape, color, dash, default = EDGES[kind]
+        shape, color, dash, default = pathway_style(kind,notation)
         row, col = divmod(index, legend_cols)
         x, y = 53+col*205, cursor+7+row*35
         element(annotation_layer, "path", d=f"M{x} {y} h34", stroke=color, stroke_width=2.5,
                 stroke_dasharray=dash, marker_end=f"url(#{shape}-{color[1:]})" if shape else None)
         words(annotation_layer, translations.get(kind, default), x+44, y+5, size=14, max_width=148)
+    entity_legend = type_legend(element,words,annotation_layer,typed,cursor+legend_height,legend_cols,labels) if typed else {}
     record = {
         "kind": mode, "node_count": len(nodes), "edge_count": len(edges),
         "automatic_order":layout_diagnostics,
         "layout": {k: {"column": rank[k], "compartment": n["group"], "bounds": list(boxes[k])}
                    for k,n in nodes.items()},
-        "semantic_legend": {kind: translations.get(kind, EDGES[kind][3]) for kind in relation_kinds},
+        "semantic_legend": {kind: translations.get(kind, pathway_style(kind,notation)[3]) for kind in relation_kinds},
         "relations": [dict(id=e["id"], source=e["source"], target=e["target"],
                            kind=e["kind"], label=e.get("label"),certainty=e.get("certainty"),
                            routing=edge_routes[e["id"]],source_port=e.get("source_port"),target_port=e.get("target_port"))
                       for e in edges],
     }
+    if typed or notation and any(node.get("measurement") for node in nodes.values()):
+        record["entity_encoding"] = {k: entity_kind(node) for k,node in nodes.items() if entity_kind(node)}
+        record["entity_legend"] = entity_legend
+        record["attachment_offsets"] = attachment_offsets
+        record["measurements"] = {k: n["measurement"] for k,n in nodes.items() if n.get("measurement")}
     return svg, record
 
 
@@ -595,7 +659,7 @@ def checked_svg(path):
     return svg
 
 
-def edit_svg(plan, recorder, root):
+def edit_svg(plan, recorder, root, scope=None):
     source = confined(root, plan["edit_source"])
     svg = checked_svg(source)
     by_id = {}
@@ -631,6 +695,9 @@ def edit_svg(plan, recorder, root):
             token=target.get("id") or f"text:{edit['expect_text']}"
         else:
             raise ValueError("An exact original label or existing element id is required")
+        if scope is not None:
+            from scope_guard import permit
+            permit(scope,svg,target,edit)
         if "replace_fragment" in edit:
             if "text" in edit or target.tag.split("}")[-1] not in {"text", "tspan", "title", "desc"}:
                 raise ValueError("A fragment edit requires one real text node and one text operation")
@@ -687,13 +754,21 @@ def build(plan, root: Path, out: Path, mode):
     if plan.get("title_refs"):
         recorder.add("figure-title", plan["title_refs"])
     if plan.get("edit_source"):
-        svg, changes, metadata = edit_svg(plan, recorder, root)
+        scope={"allow":{}}
+        svg, changes, metadata = edit_svg(plan,recorder,root,scope)
     else:
         svg, metadata = abstract_figure(plan, recorder, root) if mode=="abstract" else graph(plan, mode, recorder)
         changes = [{"action":"build source-linked vector layers","mode":mode}]
     source = out/"figure.svg"
+    if plan.get("edit_source") and confined(root,plan["edit_source"]).resolve()==source.resolve():
+        raise ValueError("Do not overwrite the original SVG")
     ET.ElementTree(svg).write(source, encoding="utf-8", xml_declaration=True)
     tree = checked_svg(source)
+    if plan.get("edit_source"):
+        from scope_guard import compare
+        original=confined(root,plan["edit_source"])
+        if original.resolve()==source.resolve():raise ValueError("Use separate input and output directories")
+        metadata["scope_check"]=compare(checked_svg(original),tree,scope)
     ids = [p.get("id") for p in tree.iter() if p.get("id")]
     if len(ids)!=len(set(ids)):
         raise ValueError(f"Duplicate editable element id: {Counter(ids).most_common(1)[0][0]}")

@@ -307,6 +307,17 @@ def allocate_rehearsal(plan):
             raise ValueError("Invalid per-page time bound or priority")
         lowers.append(low); uppers.append(high); priorities.append(priority)
     available=total-reserve
+    pace=rules.get("pace")
+    chosen=[]
+    if pace is not None:
+        from cadence import select
+        chosen=select(pages,pace,available,lowers,uppers,priorities)
+    for question in plan.get("questions",[]):
+        anchor=question.get("slide")
+        if anchor is None:continue
+        if type(anchor) is not int or not 1<=anchor<=len(pages) or not question.get("refs"):
+            raise ValueError("Question needs an existing slide and evidence")
+        pages[anchor-1].setdefault("discussion",[]).append(question)
     if not sum(lowers)<=available<=sum(uppers):
         raise ValueError("The explicit time bounds cannot fit the speaking window")
     remaining=available-sum(lowers)
@@ -318,8 +329,15 @@ def allocate_rehearsal(plan):
         remaining-=1
     for page,count in zip(pages,allocated):
         page["seconds"]=count
+    begin=0
+    for i,(page,count) in enumerate(zip(pages,allocated)):
+        if chosen:
+            segment=chosen[i]
+            segment.update(start_seconds=begin,stop_seconds=begin+count,margin_seconds=count-segment["estimated_seconds"])
+            page["pacing"]=segment
+        begin+=count
     plan["duration_seconds"]=available
-    return {"requested_total_seconds":total,"reserve_seconds":reserve,"speaking_seconds":available,
+    return {"rate_assumptions":pace,"spoken_estimates":chosen,"requested_total_seconds":total,"reserve_seconds":reserve,"speaking_seconds":available,
             "allocation":[{"slide":i,"seconds":count,"minimum":lo,"maximum":hi}
                           for i,(count,lo,hi) in enumerate(zip(allocated,lowers,uppers),1)]}
 

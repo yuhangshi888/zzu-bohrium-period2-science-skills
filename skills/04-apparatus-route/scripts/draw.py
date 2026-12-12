@@ -331,19 +331,27 @@ def draw_link(floor, captions, edge, boxes, horizontal, index, parallel_offset=0
                     data_target="node-"+b, data_relation=edge["kind"], data_directed=str(bool(shape)).lower(),
                     data_routing=routing)
     title = f"{a} → {b}: {edge['kind']}" if shape else f"{a} — {b}: {edge['kind']}"
-    element(group, "title").text = title
+    origins=edge.get("refs") or []
+    if isinstance(origins,dict):origins=[origins]
+    origin=" | ".join(str(r["path"])+" · "+str(r["locator"]) for r in origins)
+    group.set("data-origin",origin)
+    element(group, "title").text = title+"  "+origin
     element(group, "path", d=path, fill="none", stroke=color, stroke_width=2.45,
             stroke_dasharray=dash, marker_end=mark, stroke_linejoin="round")
     if edge.get("label"):
         label = str(edge["label"])
         widest = max(label_units(line) for line in label.split("\n"))
-        label_width = min(widest*12.5+11, 149)
+        label_width = min(widest*12.5+11, 110)
         lx = min(max(lx, label_width/2+6), horizontal-label_width/2-6)
         count = len(wrap(label, (label_width-5)/12.0))
+        if a!=b and routing=="direct" and abs(ac-bc)<3:
+            ly-=(count-1)*15
+        captions=element(captions,"g",id="caption-"+edge["id"])
         element(captions, "rect", x=lx-label_width/2, y=ly-12, width=label_width,
                 height=17+(count-1)*15, rx=4, fill=PAPER, opacity=.94)
         words(captions, label, lx, ly, size=12, color=color, weight=700,
               max_width=label_width-5, anchor="middle")
+        captions[-1].set("id","relation-label-"+edge["id"])
     return routing
 
 
@@ -357,13 +365,18 @@ def graph(plan, mode, recorder):
     from graph_order import reduce_crossings
     layout_diagnostics=reduce_crossings(by_band,rank,edges,preserve=bool(plan.get("preserve_order")),
                                         pinned=[k for k,n in nodes.items() if n.get("lock_order")])
+    from illustrations import symbol, stamp
+    symbols=plan.get("symbols",{})
+    if set(symbols)-set(nodes):
+        raise ValueError("Illustration target does not exist")
     node_width = 208
     node_heights = {}
     for key, node in nodes.items():
+        content_width=node_width-(83 if key in symbols else 28)
         label_size = 19
-        lines = wrap(str(node["label"]), (node_width-28)/label_size)
-        detail = wrap(str(node.get("detail", "")), (node_width-28)/13) if node.get("detail") else []
-        node_heights[key] = max(64, 18+len(lines)*24+len(detail)*17+(5 if detail else 0))
+        lines = wrap(str(node["label"]), content_width/label_size)
+        detail = wrap(str(node.get("detail", "")), content_width/13) if node.get("detail") else []
+        node_heights[key] = max(78 if key in symbols else 64, 22+len(lines)*24+len(detail)*17+(5 if detail else 0))
     max_width = max(900, (columns-1)*329 + node_width+150)
     if max_width > 5500:
         raise ValueError("The figure is too wide; separate the scientific story into panels")
@@ -388,7 +401,9 @@ def graph(plan, mode, recorder):
     relation_kinds = list(dict.fromkeys(edge["kind"] for edge in edges))
     legend_cols = max(1, int((max_width-96)//205))
     legend_height = max(0, (len(relation_kinds)+legend_cols-1)//legend_cols)*35
-    height = cursor+legend_height+35
+    from runs import routes,paint
+    runs=routes(plan.get("runs",[]),nodes,edges,max_width)
+    height = cursor+legend_height+35+sum(row["height"] for row in runs)
     svg = canvas(plan["title"], max_width, height, plan)
     bands_layer = layer(svg, "compartments", "Compartments and phases")
     for index, (key, (offset, band_height)) in enumerate(bands.items()):
@@ -422,10 +437,20 @@ def graph(plan, mode, recorder):
         element(item, "rect", x=x, y=y, width=w, height=h, rx=11, fill=FILL[index],
                 stroke=STROKE[index], stroke_width=1.8)
         element(item, "rect", x=x+1, y=y+8, width=4, height=h-16, rx=2, fill=STROKE[index])
-        title_count = words(item, node["label"], x+13, y+26, size=19, weight=700, max_width=w-26)
+        stamp(item,element,node)
+        margin=68 if key in symbols else 13
+        if key in symbols:
+            symbol(item,element,symbols[key],key,x+11,y+h/2-20,STROKE[index])
+        content=w-margin-15
+        n_lines=len(wrap(str(node["label"]),content/19))
+        detail_rows=len(wrap(str(node["detail"]),content/13)) if node.get("detail") else 0
+        baseline=y+(h-24*n_lines-17*detail_rows-(5 if detail_rows else 0))/2+18
+        title_count = words(item,node["label"],x+margin,baseline,size=19,weight=700,max_width=content)
+        item[-1].set("id","label-"+key)
         if node.get("detail"):
-            words(item, node["detail"], x+13, y+32+title_count*24, size=13,
-                  color=SUBTLE, max_width=w-26)
+            words(item, node["detail"], x+margin, baseline+3+title_count*24, size=13,
+                  color=SUBTLE, max_width=content)
+            item[-1].set("id","detail-"+key)
     annotation_layer = layer(svg, "figure-labels", "Title and legend")
     words(annotation_layer, plan["title"], 49, 49, size=31, weight=700, max_width=max_width-98)
     translations = plan.get("legend_labels", {})
@@ -438,6 +463,7 @@ def graph(plan, mode, recorder):
         words(annotation_layer, translations.get(kind, default), x+44, y+5, size=14, max_width=148)
     record = {
         "kind": mode, "node_count": len(nodes), "edge_count": len(edges),
+        "runs":runs,"illustrations":symbols,
         "automatic_order":layout_diagnostics,
         "layout": {k: {"column": rank[k], "compartment": n["group"], "bounds": list(boxes[k])}
                    for k,n in nodes.items()},
@@ -447,6 +473,7 @@ def graph(plan, mode, recorder):
                            routing=edge_routes[e["id"]],source_port=e.get("source_port"),target_port=e.get("target_port"))
                       for e in edges],
     }
+    paint(runs,svg,element,layer,words,EDGES,max_width,cursor+legend_height+10)
     return svg, record
 
 
@@ -595,7 +622,7 @@ def checked_svg(path):
     return svg
 
 
-def edit_svg(plan, recorder, root):
+def edit_svg(plan, recorder, root, scope=None):
     source = confined(root, plan["edit_source"])
     svg = checked_svg(source)
     by_id = {}
@@ -631,6 +658,17 @@ def edit_svg(plan, recorder, root):
             token=target.get("id") or f"text:{edit['expect_text']}"
         else:
             raise ValueError("An exact original label or existing element id is required")
+        if scope is not None:
+            from scope_guard import permit
+            permit(scope,svg,target,edit)
+        if "replace_fragment" in edit:
+            if "text" in edit or target.tag.split("}")[-1] not in {"text", "tspan", "title", "desc"}:
+                raise ValueError("A fragment edit requires one real text node and one text operation")
+            if edit.get("expect_text") != "".join(target.itertext()):
+                raise ValueError("A fragment edit requires the exact original complete label")
+            from svg_label_edit import fragment_edit
+            before, after, fragments=fragment_edit(target, edit["replace_fragment"])
+            changes.append({"id":token,"field":"text","before":before,"after":after,"text_slots_changed":fragments})
         if "text" in edit:
             if target.tag.split("}")[-1] not in {"text", "tspan", "title", "desc"}:
                 raise ValueError("Text edit must target a text/tspan/title/desc id")
@@ -679,13 +717,21 @@ def build(plan, root: Path, out: Path, mode):
     if plan.get("title_refs"):
         recorder.add("figure-title", plan["title_refs"])
     if plan.get("edit_source"):
-        svg, changes, metadata = edit_svg(plan, recorder, root)
+        scope={"allow":{}}
+        svg, changes, metadata = edit_svg(plan,recorder,root,scope)
     else:
         svg, metadata = abstract_figure(plan, recorder, root) if mode=="abstract" else graph(plan, mode, recorder)
         changes = [{"action":"build source-linked vector layers","mode":mode}]
     source = out/"figure.svg"
+    if plan.get("edit_source") and confined(root,plan["edit_source"]).resolve()==source.resolve():
+        raise ValueError("Do not overwrite the original SVG")
     ET.ElementTree(svg).write(source, encoding="utf-8", xml_declaration=True)
     tree = checked_svg(source)
+    if plan.get("edit_source"):
+        from scope_guard import compare
+        original=confined(root,plan["edit_source"])
+        if original.resolve()==source.resolve():raise ValueError("Use separate input and output directories")
+        metadata["scope_check"]=compare(checked_svg(original),tree,scope)
     ids = [p.get("id") for p in tree.iter() if p.get("id")]
     if len(ids)!=len(set(ids)):
         raise ValueError(f"Duplicate editable element id: {Counter(ids).most_common(1)[0][0]}")
